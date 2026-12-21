@@ -1,0 +1,2739 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+<meta name="apple-mobile-web-app-capable" content="yes" />
+<meta name="mobile-web-app-capable" content="yes" />
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+<meta name="format-detection" content="telephone=no" />
+<meta name="theme-color" content="#07040f" />
+<title>AEGIS SAR — Ultra 3D Lab & Rescue Simulator | IEEE AESS ASU</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800;900&family=JetBrains+Mono:wght@400;600;700&family=Space+Grotesk:wght@500;700&display=swap" rel="stylesheet" />
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+    "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+  }
+}
+</script>
+
+<style>
+:root {
+  --bg-0: #05020c;
+  --bg-1: #0c061d;
+  --glass: rgba(14, 7, 34, 0.76);
+  --glass-strong: rgba(12, 5, 29, 0.92);
+  --border: rgba(168, 85, 247, 0.32);
+  --border-bright: rgba(192, 132, 252, 0.74);
+  --purple-1: #7c3aed;
+  --purple-2: #a855f7;
+  --purple-3: #c084fc;
+  --cyan: #22d3ee;
+  --emerald: #34d399;
+  --amber: #fbbf24;
+  --rose: #fb7185;
+  --text: #f5f3ff;
+  --muted: #b8a7d9;
+  --font-ar: 'Cairo', system-ui, -apple-system, sans-serif;
+  --font-en: 'Space Grotesk', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+  --topbar-h: 56px;
+}
+
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html, body {
+  width: 100%;
+  height: 100%;
+  height: 100dvh;
+  overflow: hidden;
+  overscroll-behavior: none;
+  background: radial-gradient(circle at 50% 20%, #1c0b3d 0%, #070312 60%, #030109 100%);
+  color: var(--text);
+  font-family: var(--font-ar);
+  user-select: none;
+  -webkit-user-select: none;
+  -webkit-touch-callout: none;
+  touch-action: none;
+}
+html[lang="en"] body { font-family: var(--font-en); }
+
+#app-canvas {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  z-index: 1;
+  touch-action: none;
+}
+
+#fx-overlay {
+  position: fixed; inset: 0; z-index: 2; pointer-events: none;
+  transition: opacity 0.35s ease, background 0.35s ease;
+}
+.fx-nvg {
+  background:
+    radial-gradient(circle at center, rgba(52,211,153,0.06) 40%, rgba(2,20,10,0.74) 100%),
+    repeating-linear-gradient(0deg, rgba(16,185,129,0.06) 0px, rgba(16,185,129,0.06) 1px, transparent 1px, transparent 3px);
+  mix-blend-mode: screen;
+  box-shadow: inset 0 0 110px rgba(0, 0, 0, 0.9);
+}
+.fx-flir {
+  background:
+    radial-gradient(circle at center, transparent 56%, rgba(10,0,28,0.7) 100%),
+    repeating-linear-gradient(0deg, rgba(255,255,255,0.025) 0px, rgba(255,255,255,0.025) 1px, transparent 1px, transparent 2px);
+}
+.fx-grain {
+  position: fixed; inset: 0; z-index: 3; pointer-events: none; opacity: 0;
+  background-image: radial-gradient(rgba(255,255,255,0.16) 1px, transparent 0);
+  background-size: 4px 4px;
+  animation: grainShift 0.14s steps(2) infinite;
+}
+.fx-grain.active { opacity: 0.22; }
+@keyframes grainShift {
+  0% { transform: translate(0,0); }
+  50% { transform: translate(2px,-1px); }
+  100% { transform: translate(-1px,2px); }
+}
+
+#focus-reticle {
+  position: fixed; z-index: 6; pointer-events: none;
+  width: 92px; height: 92px; margin-left: -46px; margin-top: -46px;
+  opacity: 0; transform: scale(1.55);
+  transition: opacity 0.22s ease, transform 0.28s cubic-bezier(0.2, 0.9, 0.3, 1);
+}
+#focus-reticle.visible { opacity: 1; transform: scale(1); }
+#focus-reticle svg { width: 100%; height: 100%; filter: drop-shadow(0 0 10px rgba(192,132,252,0.9)); }
+#focus-reticle .ring-spin { animation: spinSlow 4s linear infinite; transform-origin: 48px 48px; }
+@keyframes spinSlow { to { transform: rotate(360deg); } }
+
+#hover-tooltip {
+  position: fixed; z-index: 8; pointer-events: none; opacity: 0;
+  transform: translate(-50%, -140%);
+  padding: 6px 12px; border-radius: 999px;
+  background: rgba(14, 7, 36, 0.94);
+  border: 1px solid var(--border-bright);
+  box-shadow: 0 8px 24px rgba(0,0,0,0.45), 0 0 16px rgba(168,85,247,0.35);
+  font-size: 12px; font-weight: 700; white-space: nowrap;
+  backdrop-filter: blur(10px);
+  transition: opacity 0.16s ease;
+}
+#hover-tooltip.visible { opacity: 1; }
+#hover-tooltip .tip-sub { color: var(--cyan); font-family: var(--font-mono); font-size: 10px; margin-inline-start: 6px; }
+
+#hold-ring {
+  position: fixed; z-index: 9; pointer-events: none;
+  width: 68px; height: 68px; margin-left: -34px; margin-top: -34px;
+  opacity: 0; transition: opacity 0.12s ease;
+}
+#hold-ring.visible { opacity: 1; }
+#hold-ring circle.progress {
+  stroke-dasharray: 175.9; stroke-dashoffset: 175.9;
+  transform: rotate(-90deg); transform-origin: 34px 34px;
+}
+
+/* Top Navigation Bar (Safe-area aware, zero wrap overflow) */
+.topbar {
+  position: fixed;
+  top: calc(8px + var(--safe-top));
+  left: calc(10px + var(--safe-left));
+  right: calc(10px + var(--safe-right));
+  z-index: 24;
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 8px; pointer-events: none;
+  min-height: 42px;
+}
+.topbar > * { pointer-events: auto; }
+
+.brand-pill {
+  flex: 0 0 auto;
+  display: flex; align-items: center; gap: 8px;
+  padding: 5px 11px; border-radius: 14px;
+  background: var(--glass); border: 1px solid var(--border);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  box-shadow: 0 8px 24px rgba(0,0,0,0.34), inset 0 1px 0 rgba(255,255,255,0.08);
+}
+.brand-logo {
+  width: 28px; height: 28px; border-radius: 9px;
+  background: linear-gradient(135deg, #7c3aed, #c084fc);
+  display: grid; place-items: center; font-weight: 900; font-size: 12px;
+  color: #fff; font-family: var(--font-mono);
+  box-shadow: 0 0 14px rgba(168,85,247,0.65);
+}
+.brand-text strong { display: block; font-size: 12px; line-height: 1.1; letter-spacing: 0.3px; white-space: nowrap; }
+.brand-text span { display: block; font-size: 9.5px; color: var(--muted); font-family: var(--font-mono); white-space: nowrap; }
+
+.top-actions {
+  display: flex; align-items: center; gap: 5px;
+  overflow-x: auto; scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x;
+  padding: 2px 0;
+  max-width: 100%;
+}
+.top-actions::-webkit-scrollbar { display: none; }
+
+.btn {
+  flex: 0 0 auto;
+  appearance: none; -webkit-appearance: none;
+  border: 1px solid var(--border); cursor: pointer;
+  background: var(--glass); color: var(--text);
+  padding: 8px 13px; border-radius: 12px;
+  font-family: inherit; font-size: 12px; font-weight: 700;
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  transition: transform 0.14s ease, border-color 0.2s ease, background 0.2s ease;
+  box-shadow: 0 5px 18px rgba(0,0,0,0.28);
+  white-space: nowrap;
+  touch-action: manipulation;
+}
+.btn:hover { border-color: var(--border-bright); background: rgba(124,58,237,0.26); }
+.btn:active { transform: scale(0.95); }
+.btn.primary {
+  background: linear-gradient(135deg, #6d28d9, #a855f7);
+  border-color: rgba(233,213,255,0.55);
+  box-shadow: 0 8px 24px rgba(124,58,237,0.48), inset 0 1px 0 rgba(255,255,255,0.24);
+}
+.btn.active {
+  background: linear-gradient(135deg, rgba(124,58,237,0.88), rgba(34,211,238,0.45));
+  border-color: var(--cyan);
+  box-shadow: 0 0 16px rgba(34,211,238,0.34);
+}
+.btn.sm { padding: 6px 10px; font-size: 11px; border-radius: 10px; min-height: 34px; }
+.btn.icon { width: 34px; height: 34px; padding: 0; border-radius: 10px; font-size: 13px; }
+
+/* Intro Overlay (Properly scrollable on phones!) */
+#intro-screen {
+  position: fixed; inset: 0; z-index: 30;
+  display: flex; align-items: flex-start; justify-content: center;
+  padding: calc(64px + var(--safe-top)) calc(14px + var(--safe-right)) calc(22px + var(--safe-bottom)) calc(14px + var(--safe-left));
+  background: radial-gradient(circle at 50% 45%, rgba(16,6,38,0.30) 0%, rgba(5,2,13,0.82) 85%);
+  backdrop-filter: blur(5px);
+  -webkit-backdrop-filter: blur(5px);
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-y;
+  overscroll-behavior: contain;
+  transition: opacity 0.4s ease, visibility 0.4s ease;
+}
+#intro-screen.hidden { opacity: 0; visibility: hidden; pointer-events: none; }
+
+.intro-card {
+  margin: auto 0;
+  width: min(900px, 100%);
+  background: linear-gradient(160deg, rgba(20, 9, 46, 0.89), rgba(9, 4, 24, 0.93));
+  border: 1px solid rgba(192,132,252,0.38);
+  border-radius: 24px; padding: 22px 24px;
+  box-shadow: 0 28px 80px rgba(0,0,0,0.7), 0 0 50px rgba(124,58,237,0.18), inset 0 1px 0 rgba(255,255,255,0.1);
+  backdrop-filter: blur(20px);
+  -webkit-backdrop-filter: blur(20px);
+  touch-action: pan-y;
+}
+.intro-eyebrow {
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 5px 11px; border-radius: 999px;
+  background: rgba(124,58,237,0.2); border: 1px solid rgba(192,132,252,0.4);
+  color: var(--purple-3); font-size: 11px; font-weight: 700; margin-bottom: 10px;
+}
+.pulse-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--emerald); box-shadow: 0 0 10px var(--emerald); animation: blink 1.6s infinite; flex: 0 0 auto; }
+@keyframes blink { 0%,100% { opacity: 1; } 50% { opacity: 0.35; } }
+
+.intro-title {
+  font-size: clamp(23px, 4.8vw, 42px); line-height: 1.15; font-weight: 900;
+  background: linear-gradient(110deg, #fff 0%, #e9d5ff 45%, #c084fc 80%, #22d3ee 100%);
+  -webkit-background-clip: text; background-clip: text; color: transparent;
+  margin-bottom: 8px;
+}
+.intro-sub { font-size: 13px; color: var(--muted); line-height: 1.6; max-width: 72ch; margin-bottom: 16px; }
+
+.ethics-grid {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px;
+  margin-bottom: 16px;
+}
+.ethics-box {
+  border-radius: 15px; padding: 12px 14px;
+  background: rgba(255,255,255,0.03);
+  border: 1px solid rgba(255,255,255,0.09);
+}
+.ethics-box.good { border-color: rgba(52,211,153,0.35); background: linear-gradient(180deg, rgba(16,185,129,0.12), rgba(16,185,129,0.02)); }
+.ethics-box.bad { border-color: rgba(251,113,133,0.35); background: linear-gradient(180deg, rgba(244,63,94,0.11), rgba(244,63,94,0.02)); }
+.ethics-box h3 { font-size: 13px; margin-bottom: 5px; display: flex; align-items: center; gap: 6px; }
+.ethics-box.good h3 { color: var(--emerald); }
+.ethics-box.bad h3 { color: var(--rose); }
+.ethics-box p { font-size: 11.8px; color: #ddd6fe; line-height: 1.55; }
+
+.intro-form-row { display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+.input-wrap { flex: 1 1 220px; }
+.input-wrap input {
+  width: 100%; height: 48px; padding: 0 15px; border-radius: 14px;
+  border: 1px solid rgba(192,132,252,0.42);
+  background: rgba(6, 3, 18, 0.85); color: #fff;
+  font-family: inherit;
+  font-size: 16px; /* Prevents iOS Safari auto-zoom on focus */
+  font-weight: 600;
+  outline: none; user-select: text; -webkit-user-select: text;
+  touch-action: manipulation;
+  transition: border-color 0.2s, box-shadow 0.2s;
+}
+.input-wrap input:focus { border-color: var(--cyan); box-shadow: 0 0 0 3px rgba(34,211,238,0.18); }
+
+.intro-cta-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.intro-cta-row .btn { min-height: 48px; font-size: 13.5px; border-radius: 14px; }
+
+.intro-foot {
+  display: flex; justify-content: space-between; align-items: center; gap: 8px;
+  margin-top: 12px; padding-top: 10px; border-top: 1px solid rgba(255,255,255,0.08);
+  font-size: 11px; color: var(--muted); flex-wrap: wrap;
+}
+
+/* LAB UI */
+#lab-ui { position: fixed; inset: 0; z-index: 15; pointer-events: none; transition: opacity 0.28s ease; }
+#lab-ui.hidden { opacity: 0; visibility: hidden; }
+#lab-ui .interactive { pointer-events: auto; }
+
+.lab-hint-banner {
+  position: fixed; top: calc(60px + var(--safe-top)); left: 50%; transform: translateX(-50%);
+  padding: 6px 14px; border-radius: 999px;
+  background: rgba(16, 8, 42, 0.76); border: 1px solid rgba(192,132,252,0.34);
+  font-size: 11.5px; color: #e9d5ff; white-space: nowrap;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+#btn-mobile-tools {
+  position: fixed;
+  top: calc(58px + var(--safe-top));
+  inset-inline-start: calc(10px + var(--safe-left));
+  display: none;
+  z-index: 22;
+}
+
+.lab-controls-side {
+  position: fixed;
+  top: calc(104px + var(--safe-top));
+  inset-inline-start: calc(12px + var(--safe-left));
+  display: flex; flex-direction: column; gap: 8px;
+  width: 218px;
+  z-index: 21;
+}
+.panel-glass {
+  background: var(--glass-strong); border: 1px solid var(--border);
+  border-radius: 16px; padding: 12px;
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  box-shadow: 0 12px 34px rgba(0,0,0,0.45), inset 0 1px 0 rgba(255,255,255,0.06);
+}
+.panel-title {
+  font-size: 10.5px; color: var(--purple-3); font-weight: 800; letter-spacing: 0.6px;
+  text-transform: uppercase; margin-bottom: 8px;
+  display: flex; align-items: center; justify-content: space-between;
+}
+.range-wrap label { display: flex; justify-content: space-between; font-size: 11.5px; color: var(--muted); margin-bottom: 5px; }
+.range-wrap input[type="range"] {
+  width: 100%; accent-color: var(--purple-2); height: 22px; cursor: pointer; touch-action: pan-x;
+}
+.lab-btn-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; margin-top: 8px; }
+
+/* Macro Part Spec Card / Mobile Bottom Sheet */
+#part-spec-card {
+  position: fixed;
+  top: calc(104px + var(--safe-top));
+  inset-inline-end: calc(12px + var(--safe-right));
+  width: min(320px, calc(100vw - 24px));
+  background: var(--glass-strong); border: 1px solid rgba(192,132,252,0.52);
+  border-radius: 20px; padding: 15px;
+  backdrop-filter: blur(22px);
+  -webkit-backdrop-filter: blur(22px);
+  box-shadow: 0 18px 50px rgba(0,0,0,0.6), 0 0 36px rgba(124,58,237,0.22);
+  opacity: 1; z-index: 22;
+  transition: transform 0.3s cubic-bezier(0.2, 0.9, 0.3, 1), opacity 0.24s ease;
+  touch-action: pan-y;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
+}
+#part-spec-card.collapsed { opacity: 0; pointer-events: none; transform: translateY(18px) scale(0.96); }
+.sheet-handle { display: none; width: 40px; height: 4px; border-radius: 999px; background: rgba(192,132,252,0.45); margin: 0 auto 10px; }
+
+.spec-header { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.spec-badge {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 3px 9px; border-radius: 999px;
+  background: rgba(168,85,247,0.22); border: 1px solid rgba(192,132,252,0.45);
+  color: var(--cyan); font-family: var(--font-mono); font-size: 10px; font-weight: 700;
+  margin-bottom: 4px;
+}
+.spec-name { font-size: 17.5px; font-weight: 900; line-height: 1.2; }
+.spec-en { font-size: 11px; color: var(--purple-3); font-family: var(--font-mono); }
+.spec-desc { font-size: 12px; color: #e2d9f3; line-height: 1.58; margin-bottom: 10px; }
+.spec-metrics { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; margin-bottom: 10px; }
+.metric-cell {
+  padding: 6px 9px; border-radius: 10px;
+  background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.07);
+}
+.metric-cell span { display: block; font-size: 9.5px; color: var(--muted); }
+.metric-cell strong { display: block; font-size: 11.8px; color: #fff; font-family: var(--font-mono); margin-top: 1px; }
+
+.spec-zoom-bar {
+  display: flex; align-items: center; gap: 8px;
+  padding: 6px 10px; border-radius: 11px; margin-bottom: 10px;
+  background: rgba(124,58,237,0.14); border: 1px solid rgba(192,132,252,0.28);
+  font-size: 11px;
+}
+.spec-zoom-bar input { flex: 1; accent-color: var(--cyan); touch-action: pan-x; height: 22px; }
+
+.spec-actions { display: flex; gap: 6px; }
+.spec-actions .btn:first-child { flex: 1; }
+
+/* Bottom Part Strip */
+.parts-strip {
+  position: fixed;
+  bottom: calc(10px + var(--safe-bottom));
+  left: calc(10px + var(--safe-left));
+  right: calc(10px + var(--safe-right));
+  display: flex; align-items: center; gap: 6px;
+  overflow-x: auto; padding: 7px 9px;
+  border-radius: 17px;
+  background: var(--glass); border: 1px solid var(--border);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+  touch-action: pan-x;
+  justify-content: safe center;
+  z-index: 21;
+}
+.parts-strip::-webkit-scrollbar { display: none; }
+.part-chip {
+  flex: 0 0 auto; border: 1px solid rgba(255,255,255,0.1);
+  background: rgba(255,255,255,0.05); color: #ede9fe;
+  padding: 8px 12px; border-radius: 12px; cursor: pointer;
+  display: flex; align-items: center; gap: 7px;
+  font-family: inherit; font-size: 11.5px; font-weight: 700;
+  transition: all 0.16s ease;
+  min-height: 38px;
+  touch-action: manipulation;
+}
+.part-chip .num {
+  font-family: var(--font-mono); font-size: 10px; font-weight: 700;
+  padding: 2px 6px; border-radius: 6px;
+  background: rgba(168,85,247,0.22); color: var(--purple-3);
+}
+.part-chip.active {
+  background: linear-gradient(135deg, rgba(124,58,237,0.94), rgba(168,85,247,0.74));
+  border-color: #fff; box-shadow: 0 0 18px rgba(168,85,247,0.55);
+}
+.part-chip.active .num { background: rgba(255,255,255,0.22); color: #fff; }
+
+/* GAME / RESCUE HUD */
+#game-ui { position: fixed; inset: 0; z-index: 15; pointer-events: none; transition: opacity 0.28s ease; }
+#game-ui.hidden { opacity: 0; visibility: hidden; }
+#game-ui .interactive { pointer-events: auto; }
+
+.telemetry-bar {
+  position: fixed;
+  top: calc(58px + var(--safe-top));
+  left: 50%; transform: translateX(-50%);
+  display: flex; align-items: center; justify-content: center; gap: 8px;
+  padding: 6px 12px; border-radius: 14px;
+  background: var(--glass); border: 1px solid var(--border);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  font-family: var(--font-mono); font-size: 11px;
+  max-width: calc(100vw - 20px - var(--safe-left) - var(--safe-right));
+  z-index: 20;
+}
+.tel-item { display: flex; align-items: center; gap: 4px; white-space: nowrap; padding: 0 2px; }
+.tel-item span { color: var(--muted); font-size: 9.5px; }
+.tel-item strong { color: #fff; }
+.tel-item strong.ok { color: var(--emerald); }
+.tel-item strong.warn { color: var(--amber); }
+.tel-item strong.danger { color: var(--rose); }
+.tel-sep { width: 1px; height: 15px; background: rgba(255,255,255,0.14); }
+
+/* Live Compass Bearing Pill (helps phones navigate in dust/tornado!) */
+#bearing-pill {
+  position: fixed;
+  top: calc(100px + var(--safe-top));
+  left: 50%; transform: translateX(-50%);
+  padding: 4px 12px; border-radius: 999px;
+  background: rgba(14, 7, 34, 0.78);
+  border: 1px solid rgba(34,211,238,0.42);
+  font-family: var(--font-mono); font-size: 11px; font-weight: 700;
+  color: var(--cyan); display: flex; align-items: center; gap: 6px;
+  backdrop-filter: blur(10px);
+  -webkit-backdrop-filter: blur(10px);
+  white-space: nowrap;
+  z-index: 19;
+}
+#bearing-arrow { display: inline-block; transition: transform 0.12s linear; font-size: 13px; color: var(--emerald); }
+
+#mission-toast {
+  position: fixed;
+  top: calc(134px + var(--safe-top));
+  left: 50%; transform: translateX(-50%);
+  padding: 7px 14px; border-radius: 999px;
+  background: rgba(18, 9, 44, 0.92); border: 1px solid var(--cyan);
+  color: #fff; font-size: 11.8px; font-weight: 700;
+  box-shadow: 0 10px 28px rgba(0,0,0,0.48), 0 0 18px rgba(34,211,238,0.3);
+  opacity: 0; pointer-events: none; transition: opacity 0.24s ease, transform 0.24s ease;
+  white-space: nowrap; max-width: calc(100vw - 26px); overflow: hidden; text-overflow: ellipsis;
+  z-index: 22;
+}
+#mission-toast.show { opacity: 1; transform: translateX(-50%) translateY(3px); }
+
+#drone-crosshair {
+  position: fixed; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  width: 50px; height: 50px; pointer-events: none; opacity: 0.52;
+  transition: transform 0.2s ease, opacity 0.2s ease;
+}
+#drone-crosshair.locked { opacity: 1; transform: translate(-50%, -50%) scale(1.16); }
+#drone-crosshair svg { width: 100%; height: 100%; }
+
+/* Right Quick Actions in Rescue */
+.game-side-actions {
+  position: fixed;
+  top: calc(106px + var(--safe-top));
+  inset-inline-end: calc(10px + var(--safe-right));
+  display: flex; flex-direction: column; gap: 5px;
+  z-index: 20;
+}
+
+/* Mobile & iPad Dual Joysticks */
+.touch-controls {
+  position: fixed;
+  bottom: calc(22px + var(--safe-bottom));
+  left: calc(16px + var(--safe-left));
+  right: calc(16px + var(--safe-right));
+  display: none;
+  justify-content: space-between; align-items: flex-end;
+  pointer-events: none;
+  z-index: 21;
+}
+.joy-zone {
+  width: 118px; height: 118px; border-radius: 50%;
+  background: radial-gradient(circle, rgba(124,58,237,0.22), rgba(10,4,28,0.56));
+  border: 1.5px solid rgba(192,132,252,0.48);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  position: relative; pointer-events: auto; touch-action: none;
+  box-shadow: inset 0 0 22px rgba(168,85,247,0.22), 0 8px 24px rgba(0,0,0,0.35);
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.joy-zone.active {
+  border-color: var(--cyan);
+  box-shadow: inset 0 0 26px rgba(34,211,238,0.26), 0 0 20px rgba(34,211,238,0.3);
+}
+.joy-knob {
+  width: 50px; height: 50px; border-radius: 50%;
+  background: linear-gradient(135deg, rgba(192,132,252,0.95), rgba(124,58,237,0.95));
+  border: 2px solid #fff;
+  position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
+  box-shadow: 0 6px 18px rgba(124,58,237,0.65);
+  pointer-events: none;
+}
+.joy-label {
+  position: absolute; bottom: -17px; left: 50%; transform: translateX(-50%);
+  font-size: 9px; color: var(--muted); white-space: nowrap; font-family: var(--font-mono);
+  text-shadow: 0 1px 4px #000;
+}
+.touch-action-cluster {
+  display: flex; gap: 7px; flex-direction: column; align-items: center; pointer-events: auto;
+}
+.touch-action-row { display: flex; gap: 7px; }
+.action-pad {
+  width: 56px; height: 56px; border-radius: 17px;
+  background: rgba(14, 7, 36, 0.84); border: 1.5px solid rgba(192,132,252,0.52);
+  color: #fff; font-size: 10px; font-weight: 800; font-family: inherit;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px;
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  cursor: pointer; touch-action: manipulation;
+  box-shadow: 0 6px 16px rgba(0,0,0,0.4);
+}
+.action-pad.drop { border-color: var(--emerald); background: rgba(16,185,129,0.28); }
+.action-pad.scan { border-color: var(--cyan); background: rgba(34,211,238,0.24); }
+.action-pad.drop.ready {
+  box-shadow: 0 0 22px rgba(52,211,153,0.75);
+  animation: pulseReady 1s infinite;
+}
+@keyframes pulseReady { 0%,100% { transform: scale(1); } 50% { transform: scale(1.06); } }
+.action-pad:active { transform: scale(0.92); }
+
+.desktop-keys-hint {
+  position: fixed; bottom: calc(12px + var(--safe-bottom)); left: 50%; transform: translateX(-50%);
+  padding: 6px 14px; border-radius: 999px;
+  background: rgba(10, 5, 24, 0.74); border: 1px solid rgba(255,255,255,0.12);
+  font-size: 11px; color: var(--muted); backdrop-filter: blur(10px);
+  white-space: nowrap;
+}
+.desktop-keys-hint kbd {
+  background: rgba(168,85,247,0.24); border: 1px solid rgba(192,132,252,0.45);
+  color: #fff; border-radius: 5px; padding: 1px 5px; font-family: var(--font-mono); font-size: 10px;
+}
+
+/* Modals */
+.modal-backdrop {
+  position: fixed; inset: 0; z-index: 40;
+  display: flex; align-items: center; justify-content: center;
+  padding: calc(16px + var(--safe-top)) calc(14px + var(--safe-right)) calc(16px + var(--safe-bottom)) calc(14px + var(--safe-left));
+  background: rgba(4, 1, 12, 0.76);
+  backdrop-filter: blur(10px); -webkit-backdrop-filter: blur(10px);
+}
+.modal-backdrop.hidden { display: none; }
+.modal-card {
+  width: min(480px, 100%);
+  background: linear-gradient(160deg, rgba(22,10,50,0.96), rgba(9,4,24,0.97));
+  border: 1px solid var(--border-bright); border-radius: 22px; padding: 20px;
+  box-shadow: 0 30px 90px rgba(0,0,0,0.75);
+  max-height: 82dvh; overflow-y: auto; -webkit-overflow-scrolling: touch; touch-action: pan-y; overscroll-behavior: contain;
+}
+.lb-table { width: 100%; border-collapse: collapse; margin: 12px 0; font-size: 12.5px; }
+.lb-table th, .lb-table td { padding: 8px 6px; border-bottom: 1px solid rgba(255,255,255,0.08); text-align: start; }
+.lb-table th { color: var(--purple-3); font-size: 11px; }
+.lb-table tr.me td { color: var(--cyan); font-weight: 800; }
+
+/* Show Touch Controls on ALL Touch Devices (iPhones, Androids, iPads in ANY orientation!) */
+@media (hover: none) and (pointer: coarse), (max-width: 900px) {
+  .touch-controls { display: flex; }
+  .desktop-keys-hint { display: none; }
+}
+body.force-touch .touch-controls { display: flex !important; }
+body.force-touch .desktop-keys-hint { display: none !important; }
+body.hide-touch .touch-controls { display: none !important; }
+
+/* Tablet / iPad & Small Desktop */
+@media (max-width: 960px) {
+  .brand-text span { display: none; }
+  .lab-hint-banner { display: none; }
+  .lab-controls-side { width: 200px; top: calc(96px + var(--safe-top)); }
+  #part-spec-card { width: min(295px, calc(100vw - 24px)); top: calc(96px + var(--safe-top)); }
+}
+
+/* Phones & Narrow Portrait Viewports */
+@media (max-width: 720px) {
+  .ethics-grid, .intro-cta-row { grid-template-columns: 1fr; }
+  .intro-card { padding: 16px; border-radius: 20px; }
+  .brand-text { display: none; }
+  .brand-pill { padding: 4px 6px; border-radius: 12px; }
+  .btn.sm .nav-lbl { display: none; }
+  .top-actions .btn.sm { padding: 6px 9px; font-size: 12px; min-width: 34px; }
+
+  #btn-mobile-tools { display: inline-flex; }
+  .lab-controls-side {
+    display: none;
+    top: calc(98px + var(--safe-top));
+    inset-inline-start: calc(10px + var(--safe-left));
+    width: min(228px, calc(100vw - 20px));
+  }
+  .lab-controls-side.mobile-open { display: flex; z-index: 25; }
+
+  #part-spec-card {
+    top: auto;
+    bottom: calc(68px + var(--safe-bottom));
+    left: calc(10px + var(--safe-left));
+    right: calc(10px + var(--safe-right));
+    width: auto;
+    max-height: 44dvh;
+    overflow-y: auto;
+    padding: 12px 14px 14px;
+    border-radius: 20px 20px 16px 16px;
+  }
+  .sheet-handle { display: block; }
+
+  /* 2-row sleek telemetry grid so NO horizontal scroll is needed on phones */
+  .telemetry-bar {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 3px 6px;
+    padding: 6px 10px;
+    width: calc(100vw - 20px - var(--safe-left) - var(--safe-right));
+    font-size: 10.2px;
+  }
+  .tel-sep { display: none; }
+  .tel-item { justify-content: space-between; padding: 1px 3px; }
+  #bearing-pill { top: calc(114px + var(--safe-top)); font-size: 10.5px; }
+  #mission-toast { top: calc(146px + var(--safe-top)); font-size: 11px; }
+  .game-side-actions { top: calc(118px + var(--safe-top)); }
+  .game-side-actions .btn.sm { padding: 5px 8px; font-size: 10.5px; min-height: 32px; }
+
+  .joy-zone { width: 104px; height: 104px; }
+  .joy-knob { width: 44px; height: 44px; }
+  .action-pad { width: 52px; height: 52px; border-radius: 15px; font-size: 9.5px; }
+}
+
+@media (max-width: 390px) {
+  .joy-zone { width: 92px; height: 92px; }
+  .joy-knob { width: 40px; height: 40px; }
+  .action-pad { width: 46px; height: 46px; border-radius: 14px; }
+  .touch-controls { left: calc(10px + var(--safe-left)); right: calc(10px + var(--safe-right)); bottom: calc(18px + var(--safe-bottom)); }
+}
+
+/* Landscape Phone Optimization (short height ~360-520px) */
+@media (max-height: 520px) and (orientation: landscape) {
+  #intro-screen { padding-top: calc(56px + var(--safe-top)); }
+  .intro-card { padding: 14px 18px; }
+  .intro-title { font-size: 22px; }
+  .ethics-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); margin-bottom: 10px; }
+  .ethics-box { padding: 8px 10px; }
+  .intro-sub { margin-bottom: 10px; font-size: 11.8px; }
+
+  .telemetry-bar {
+    display: flex; font-size: 10px; padding: 4px 10px; gap: 6px;
+    top: calc(54px + var(--safe-top));
+  }
+  .tel-sep { display: block; height: 12px; }
+  #bearing-pill { top: calc(86px + var(--safe-top)); font-size: 10px; }
+  #mission-toast { top: calc(114px + var(--safe-top)); font-size: 10.5px; }
+  .game-side-actions {
+    top: calc(90px + var(--safe-top));
+    display: grid; grid-template-columns: 1fr 1fr; gap: 4px;
+  }
+  .game-side-actions .btn.sm { padding: 4px 7px; font-size: 10px; min-height: 28px; }
+  .joy-zone { width: 92px; height: 92px; }
+  .joy-knob { width: 40px; height: 40px; }
+  .action-pad { width: 46px; height: 46px; }
+  .touch-controls { bottom: calc(14px + var(--safe-bottom)); }
+
+  #part-spec-card {
+    top: calc(56px + var(--safe-top));
+    bottom: calc(60px + var(--safe-bottom));
+    inset-inline-start: auto;
+    inset-inline-end: calc(10px + var(--safe-right));
+    width: 265px;
+    max-height: none;
+    overflow-y: auto;
+    padding: 10px 12px;
+  }
+  .sheet-handle { display: none; }
+  #btn-mobile-tools { display: inline-flex; top: calc(56px + var(--safe-top)); }
+  .lab-controls-side {
+    display: none; top: calc(94px + var(--safe-top)); width: 205px;
+  }
+  .lab-controls-side.mobile-open { display: flex; }
+}
+
+#webgl-error {
+  position: fixed; inset: 0; z-index: 100; display: none;
+  align-items: center; justify-content: center; text-align: center; padding: 24px;
+  background: #070312; color: #fff;
+}
+#webgl-error.show { display: flex; }
+</style>
+</head>
+<body>
+<canvas id="app-canvas"></canvas>
+<div id="fx-overlay"></div>
+<div id="fx-grain" class="fx-grain"></div>
+
+<div id="focus-reticle">
+  <svg viewBox="0 0 96 96" fill="none">
+    <circle class="ring-spin" cx="48" cy="48" r="42" stroke="#c084fc" stroke-width="1.5" stroke-dasharray="10 8" />
+    <path d="M18 32V18H32M64 18H78V32M78 64V78H64M32 78H18V64" stroke="#22d3ee" stroke-width="2.5" stroke-linecap="round"/>
+    <circle cx="48" cy="48" r="3" fill="#22d3ee"/>
+  </svg>
+</div>
+
+<svg id="hold-ring" viewBox="0 0 68 68">
+  <circle cx="34" cy="34" r="28" fill="none" stroke="rgba(192,132,252,0.22)" stroke-width="4" />
+  <circle class="progress" cx="34" cy="34" r="28" fill="none" stroke="#22d3ee" stroke-width="4" stroke-linecap="round" />
+</svg>
+
+<div id="hover-tooltip"></div>
+
+<header class="topbar">
+  <div class="brand-pill">
+    <div class="brand-logo">AE</div>
+    <div class="brand-text">
+      <strong id="t-brand-title">AEGIS SAR • ULTRA</strong>
+      <span id="t-brand-sub">IEEE AESS ASU • 3D LAB & RESCUE</span>
+    </div>
+  </div>
+  <div class="top-actions">
+    <button class="btn sm active" id="btn-mode-lab" onclick="window.__AEGIS.setMode('lab')">🔧 <span class="nav-lbl" id="t-nav-lab">مختبر التفكيك</span></button>
+    <button class="btn sm" id="btn-mode-game" onclick="window.__AEGIS.setMode('game')">🌲 <span class="nav-lbl" id="t-nav-game">محاكي الإنقاذ</span></button>
+    <button class="btn sm" id="btn-lb" onclick="window.__AEGIS.openLeaderboard()">🏆 <span class="nav-lbl" id="t-nav-lb">المتصدرين</span></button>
+    <button class="btn sm" id="btn-perf" title="Graphics Quality" onclick="window.__AEGIS.toggleQuality()">HD</button>
+    <button class="btn icon" id="btn-fs" title="Fullscreen" onclick="window.__AEGIS.toggleFullscreen()">⛶</button>
+    <button class="btn icon" id="btn-audio" title="Sound" onclick="window.__AEGIS.toggleAudio()">🔊</button>
+    <button class="btn sm" id="btn-lang" onclick="window.__AEGIS.toggleLang()">EN</button>
+    <button class="btn icon" id="btn-home" onclick="window.__AEGIS.showIntro()" title="Home">☰</button>
+  </div>
+</header>
+
+<section id="intro-screen">
+  <div class="intro-card">
+    <div class="intro-eyebrow">
+      <span class="pulse-dot"></span>
+      <span id="t-eyebrow">IEEE AESS Student Branch • ASU Launch 2026</span>
+    </div>
+    <h1 class="intro-title" id="t-intro-title">AEGIS SAR — مختبر الإنقاذ الجوي</h1>
+    <p class="intro-sub" id="t-intro-sub">
+      تجربة ثلاثية الأبعاد فائقة الجودة: فكّك درون الإنقاذ قطعة قطعة، اضغط أو امسك أي جزء (مثل المروحة!) للتكبير الماكرو 360°، ثم حلّق في غابة ديناميكية بالرؤية الحرارية والليلية تحت الأمطار والعواصف والأعاصير.
+    </p>
+
+    <div class="ethics-grid">
+      <div class="ethics-box good">
+        <h3>✅ <span id="t-good-title">الاستخدام البنّاء والإنساني</span></h3>
+        <p id="t-good-desc">البحث والإنقاذ الجبلي، كشف المفقودين حرارياً، إيصال المياه والإسعافات الأولية، مراقبة الغابات ومكافحة الحرائق، ومسح التضاريس لدعم فرق الطوارئ.</p>
+      </div>
+      <div class="ethics-box bad">
+        <h3>⚠️ <span id="t-bad-title">خطر الاستخدام المدمّر</span></h3>
+        <p id="t-bad-desc">إساءة توظيف الدرونات في الأذى أو التجسس وانتهاك الخصوصية يعرّض الأرواح للخطر. تلتزم IEEE AESS بتسخير الهندسة حصراً لحماية الإنسان وخدمة المجتمع.</p>
+      </div>
+    </div>
+
+    <div class="intro-form-row">
+      <div class="input-wrap">
+        <input type="text" id="player-name" maxlength="24" autocomplete="off" enterkeyhint="done" placeholder="أدخل اسمك للمنافسة في لوحة المتصدرين..." />
+      </div>
+    </div>
+
+    <div class="intro-cta-row">
+      <button class="btn primary" onclick="window.__AEGIS.startFromIntro('lab')">🔧 <span id="t-cta-lab">ادخل مختبر التفكيك 3D</span></button>
+      <button class="btn" onclick="window.__AEGIS.startFromIntro('game')">🚁 <span id="t-cta-game">ابدأ مهمة البحث والإنقاذ</span></button>
+    </div>
+
+    <div class="intro-foot">
+      <span id="t-foot-tip">💡 تلميح: اضغط أو امسك المروحة للتكبير الفوري • يدعم اللمس والجوال والآيباد</span>
+      <span>v4.5 Mobile/iPad Pro • PBR + FLIR</span>
+    </div>
+  </div>
+</section>
+
+<div id="lab-ui" class="hidden">
+  <button class="btn sm interactive" id="btn-mobile-tools" onclick="window.__AEGIS.toggleMobileTools()">⚙ <span id="t-mob-tools">أدوات CAD</span></button>
+  <div class="lab-hint-banner" id="t-lab-hint">
+    ✨ اضغط أو امسك أي قطعة (مثلاً: المروحة) للتكبير الماكرو 360° • اسحب للتدوير • اصبعين للتقريب
+  </div>
+
+  <aside class="lab-controls-side interactive" id="lab-controls-panel">
+    <div class="panel-glass">
+      <div class="panel-title"><span id="t-lab-panel-title">أدوات الهندسة CAD</span><span>PBR</span></div>
+      <div class="range-wrap">
+        <label><span id="t-explode-lbl">نسبة التفكيك</span><strong id="explode-val">0%</strong></label>
+        <input type="range" id="explode-slider" min="0" max="100" value="0" />
+      </div>
+      <div class="lab-btn-grid">
+        <button class="btn sm" id="btn-spin-props" onclick="window.__AEGIS.toggleSpin()">🌀 <span id="t-spin-lbl">دوران</span></button>
+        <button class="btn sm" id="btn-explode-toggle" onclick="window.__AEGIS.toggleExplode()">💥 <span id="t-exp-lbl">تفكيك</span></button>
+        <button class="btn sm" id="btn-wireframe" onclick="window.__AEGIS.toggleWireframe()">🕸 <span id="t-wire-lbl">هيكل</span></button>
+        <button class="btn sm" id="btn-auto-rot" onclick="window.__AEGIS.toggleAutoRotate()">🔄 <span id="t-auto-lbl">تدوير</span></button>
+      </div>
+      <button class="btn sm primary" style="width:100%; margin-top:8px;" onclick="window.__AEGIS.resetLabView()">🎯 <span id="t-reset-view">عرض الدرون كامل</span></button>
+    </div>
+  </aside>
+
+  <section id="part-spec-card" class="interactive collapsed">
+    <div class="sheet-handle"></div>
+    <div class="spec-header">
+      <div>
+        <div class="spec-badge" id="spec-badge">PART 03 • MACRO ZOOM</div>
+        <div class="spec-name" id="spec-name">المراوح الكربونية</div>
+        <div class="spec-en" id="spec-en">Carbon Airfoil Propellers 1045</div>
+      </div>
+      <button class="btn icon sm" onclick="window.__AEGIS.resetLabView()" title="Close">✕</button>
+    </div>
+    <p class="spec-desc" id="spec-desc"></p>
+    <div class="spec-zoom-bar">
+      <span>🔍</span>
+      <span id="t-macro-scale-lbl">تكبير</span>
+      <input type="range" id="macro-scale-slider" min="100" max="240" value="175" />
+      <strong id="macro-scale-val" style="font-family:var(--font-mono);color:var(--cyan);">1.75x</strong>
+    </div>
+    <div class="spec-metrics" id="spec-metrics"></div>
+    <div class="spec-actions">
+      <button class="btn sm primary" id="btn-part-action" onclick="window.__AEGIS.runPartTest()">⚡ <span id="t-part-test">اختبار القطعة</span></button>
+      <button class="btn sm" onclick="window.__AEGIS.cyclePart(-1)">◀</button>
+      <button class="btn sm" onclick="window.__AEGIS.cyclePart(1)">▶</button>
+    </div>
+  </section>
+
+  <nav class="parts-strip interactive" id="parts-strip"></nav>
+</div>
+
+<div id="game-ui" class="hidden">
+  <div class="telemetry-bar interactive">
+    <div class="tel-item"><span id="t-tel-stage">المرحلة</span><strong id="hud-stage">1/4</strong></div>
+    <div class="tel-sep"></div>
+    <div class="tel-item"><span id="t-tel-found">المفقودون</span><strong class="ok" id="hud-found">0/3</strong></div>
+    <div class="tel-sep"></div>
+    <div class="tel-item"><span>ALT</span><strong id="hud-alt">18m</strong></div>
+    <div class="tel-sep"></div>
+    <div class="tel-item"><span>SPD</span><strong id="hud-spd">0m/s</strong></div>
+    <div class="tel-sep"></div>
+    <div class="tel-item"><span>WIND</span><strong class="warn" id="hud-wind">2m/s</strong></div>
+    <div class="tel-sep"></div>
+    <div class="tel-item"><span>BAT</span><strong class="ok" id="hud-bat">100%</strong></div>
+    <div class="tel-sep"></div>
+    <div class="tel-item"><span>TIME</span><strong id="hud-time">00:00</strong></div>
+  </div>
+
+  <div id="bearing-pill">
+    <span id="bearing-arrow">▲</span>
+    <span id="bearing-text">--m</span>
+  </div>
+
+  <div id="mission-toast"></div>
+
+  <div id="drone-crosshair">
+    <svg viewBox="0 0 64 64" fill="none">
+      <path d="M22 10H10V22M42 10H54V22M54 42V54H42M22 54H10V42" stroke="#c084fc" stroke-width="2" stroke-linecap="round"/>
+      <circle cx="32" cy="32" r="2.5" fill="#22d3ee"/>
+      <line x1="32" y1="18" x2="32" y2="26" stroke="#22d3ee" stroke-width="1.5"/>
+      <line x1="32" y1="38" x2="32" y2="46" stroke="#22d3ee" stroke-width="1.5"/>
+    </svg>
+  </div>
+
+  <div class="game-side-actions interactive">
+    <button class="btn sm active" id="btn-vis-eo" onclick="window.__AEGIS.setVision('eo')">👁 EO</button>
+    <button class="btn sm" id="btn-vis-nvg" onclick="window.__AEGIS.setVision('nvg')">🌙 NVG</button>
+    <button class="btn sm" id="btn-vis-flir" onclick="window.__AEGIS.setVision('flir')">🔥 FLIR</button>
+    <button class="btn sm" id="btn-weather" onclick="window.__AEGIS.cycleWeather()">⛅ <span id="t-weather-btn">صحو</span></button>
+    <button class="btn sm" id="btn-cam-view" onclick="window.__AEGIS.toggleCameraMode()">🎥 <span id="t-cam-btn">متابعة</span></button>
+    <button class="btn sm" id="btn-sens" onclick="window.__AEGIS.toggleSens()">🎚 <span id="hud-sens">1.0x</span></button>
+    <button class="btn sm" id="btn-touch-toggle" title="Toggle Touch Controls" onclick="window.__AEGIS.toggleTouchControls()">🎮 <span id="t-touch-btn">لمس</span></button>
+  </div>
+
+  <div class="desktop-keys-hint" id="t-keys-hint">
+    <kbd>WASD</kbd> حركة • <kbd>Space</kbd>/<kbd>Shift</kbd> ارتفاع • <kbd>V</kbd> كاميرا حرارية/ليلية • <kbd>F</kbd> مسح • <kbd>R</kbd> إسقاط إمداد
+  </div>
+
+  <div class="touch-controls">
+    <div class="joy-zone" id="joy-left">
+      <div class="joy-knob" id="joy-left-knob"></div>
+      <div class="joy-label">MOVE</div>
+    </div>
+
+    <div class="touch-action-cluster">
+      <div class="touch-action-row">
+        <button class="action-pad scan" onclick="window.__AEGIS.triggerScan()">📡<span id="t-pad-scan">مسح</span></button>
+        <button class="action-pad drop" id="btn-pad-drop" onclick="window.__AEGIS.triggerDrop()">💧<span id="t-pad-drop">إسقاط</span></button>
+      </div>
+      <div class="touch-action-row">
+        <button class="action-pad" onclick="window.__AEGIS.cycleVision()">🔥<span id="t-pad-vis">رؤية</span></button>
+        <button class="action-pad" onclick="window.__AEGIS.resetDronePos()">↺<span id="t-pad-rst">توسيط</span></button>
+      </div>
+    </div>
+
+    <div class="joy-zone" id="joy-right">
+      <div class="joy-knob" id="joy-right-knob"></div>
+      <div class="joy-label">ALT / YAW</div>
+    </div>
+  </div>
+</div>
+
+<div id="lb-modal" class="modal-backdrop hidden">
+  <div class="modal-card">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+      <h2 style="font-size:18px;">🏆 <span id="t-lb-title">لوحة المتصدرين — AESS ASU</span></h2>
+      <button class="btn icon sm" onclick="window.__AEGIS.closeLeaderboard()">✕</button>
+    </div>
+    <p style="font-size:12px;color:var(--muted);" id="t-lb-sub">أسرع وأدق عمليات البحث والإنقاذ المسجّلة على هذا الجهاز</p>
+    <table class="lb-table">
+      <thead>
+        <tr><th>#</th><th id="t-lb-name">المتسابق</th><th id="t-lb-stage">المرحلة</th><th id="t-lb-score">النقاط</th><th id="t-lb-time">الوقت</th></tr>
+      </thead>
+      <tbody id="lb-body"></tbody>
+    </table>
+    <div style="display:flex;gap:8px;justify-content:flex-end;">
+      <button class="btn sm" onclick="window.__AEGIS.clearLeaderboard()" id="t-lb-clear">مسح السجل</button>
+      <button class="btn sm primary" onclick="window.__AEGIS.closeLeaderboard()" id="t-lb-close">إغلاق</button>
+    </div>
+  </div>
+</div>
+
+<div id="stage-modal" class="modal-backdrop hidden">
+  <div class="modal-card" style="text-align:center;">
+    <div style="font-size:42px;margin-bottom:6px;">🎉</div>
+    <h2 id="stage-modal-title" style="margin-bottom:6px;">تم إنقاذ جميع المفقودين!</h2>
+    <p id="stage-modal-desc" style="font-size:13px;color:var(--muted);margin-bottom:14px;"></p>
+    <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;">
+      <button class="btn primary" id="btn-next-stage" onclick="window.__AEGIS.nextStage()">المرحلة التالية ➔</button>
+      <button class="btn" id="btn-back-lab" onclick="window.__AEGIS.setMode('lab')">🔧 العودة للمختبر</button>
+    </div>
+  </div>
+</div>
+
+<div id="webgl-error">
+  <div>
+    <h2 style="margin-bottom:10px;">WebGL Required</h2>
+    <p style="color:#c4b5fd;font-size:14px;">يرجى تفعيل WebGL أو فتح الصفحة في Safari / Chrome.</p>
+  </div>
+</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+
+const IS_TOUCH = window.matchMedia('(pointer: coarse)').matches || ('ontouchstart' in window) || navigator.maxTouchPoints > 0;
+const vibrate = (ms = 18) => { try { if (navigator.vibrate) navigator.vibrate(ms); } catch {} };
+
+/* =====================================================================
+   1. BILINGUAL DATA & SPECIFICATIONS
+   ===================================================================== */
+const PARTS_DATA = [
+  {
+    id: 'frame', num: '01', ar: 'الشاصي الكربوني', en: '3K Carbon X-Frame',
+    descAr: 'هيكل رباعي الأذرع من ألياف الكربون 3K بسماكة 4 مم مع حوامل CNC بنفسجية مؤكسدة لتوفير أقصى صلابة وأقل وزن ممكن لمقاومة الرياح العاتية.',
+    descEn: '4 mm 3K twill carbon-fiber X-frame chassis with CNC purple-anodized aluminum standoffs for high rigidity-to-weight under severe wind loads.',
+    metrics: [['Material', '3K Twill CF'], ['Diagonal', '480 mm'], ['Thickness', '4.0 mm'], ['Mass', '315 g']],
+    explodeVec: new THREE.Vector3(0, 0, 0), camOffset: new THREE.Vector3(3.4, 2.2, 3.6), macroScale: 1.35,
+    testLabelAr: 'إظهار مسارات الإجهاد', testLabelEn: 'Highlight Stress Paths'
+  },
+  {
+    id: 'canopy', num: '02', ar: 'الغطاء الانسيابي', en: 'Aerodynamic Canopy',
+    descAr: 'غطاء أمامي خفيف مصمم انسيابياً لحماية الإلكترونيات الحساسة من الأمطار والغبار مع فتحات تهوية جانبية لتبريد المعالج.',
+    descEn: 'Lightweight sculpted fairing protecting sensitive avionics from rain and dust ingress, featuring louvered side vents for active airflow cooling.',
+    metrics: [['Shell', 'PA12 Nylon'], ['Rating', 'IP54'], ['Finish', 'Matte UV'], ['Mass', '72 g']],
+    explodeVec: new THREE.Vector3(0, 1.55, 0), camOffset: new THREE.Vector3(1.8, 1.3, 2.2), macroScale: 1.65,
+    testLabelAr: 'إضاءة LED الحالة', testLabelEn: 'Cycle Status LEDs'
+  },
+  {
+    id: 'propellers', num: '03', ar: 'المراوح الكربونية', en: 'Carbon Airfoil Propellers',
+    descAr: 'مراوح هوائية ملتوية المقطع (Airfoil 1045) مصنوعة من الكربون المقوّى بأطراف أمان عالية الوضوح، تقلل الضوضاء وترفع كفاءة الدفع بنسبة 18%. اضغط زر الاختبار لتدويرها!',
+    descEn: 'Twisted-pitch 1045 carbon-reinforced airfoil blades with high-visibility safety tips and knurled quick-release locknuts, boosting thrust efficiency by 18%.',
+    metrics: [['Profile', '10 × 4.5 in'], ['Twist', '11.5°'], ['Max RPM', '13,800'], ['Thrust/EA', '1.42 kg']],
+    explodeVec: new THREE.Vector3(0, 1.15, 0), camOffset: new THREE.Vector3(1.45, 0.95, 1.85), macroScale: 1.95,
+    testLabelAr: 'اختبار الدوران 🌀', testLabelEn: 'Spin Test 🌀'
+  },
+  {
+    id: 'motors', num: '04', ar: 'المحركات عديمة الفحمات', en: 'Brushless Motors 2808',
+    descAr: 'محركات 2808 KV1300 ملفوفة بأسلاك نحاسية نقية عالية التحمل مع جرس ألمنيوم مثقّب للتهوية ومحامل خزفية تمنع ارتفاع الحرارة في العواصف.',
+    descEn: '2808 KV1300 outrunner brushless motors featuring precision copper stator windings, vented CNC aluminum bells, and ceramic bearings for high-wind missions.',
+    metrics: [['Stator', '2808'], ['KV Rating', '1300 KV'], ['Peak Watt', '690 W'], ['Winding', 'OF Copper']],
+    explodeVec: new THREE.Vector3(0, 0.58, 0), camOffset: new THREE.Vector3(1.05, 0.72, 1.25), macroScale: 2.05,
+    testLabelAr: 'نبض تشغيل المحرك', testLabelEn: 'Pulse Motor Bell'
+  },
+  {
+    id: 'esc', num: '05', ar: 'وحدة التحكم بالسرعة', en: '4-in-1 ESC 60A',
+    descAr: 'متحكم سرعة رباعي بقدرة 60 أمبير مستمر مع مشتت حراري ألمنيوم ومكثفات تنعيم عالية الفولتية لضمان استجابة لحظية عند هبّات الرياح.',
+    descEn: '60A continuous 4-in-1 BLHeli_32 speed controller with CNC heatsink fins and low-ESR capacitor bank for instant torque stabilization in gusts.',
+    metrics: [['Current', '60A × 4'], ['Burst', '75A'], ['Protocol', 'DShot600'], ['Voltage', '3–6S LiPo']],
+    explodeVec: new THREE.Vector3(0, 0.25, 0), camOffset: new THREE.Vector3(1.2, 0.9, 1.35), macroScale: 1.95,
+    testLabelAr: 'فحص خط الطاقة', testLabelEn: 'Power Rail Pulse'
+  },
+  {
+    id: 'fc', num: '06', ar: 'حاسوب الطيران H7', en: 'Flight Controller H7',
+    descAr: 'معالج STM32H7 ثنائي وحدة القياس القصوري (IMU) مع عوازل سيليكون ضد الاهتزاز ومنفذ USB-C وبرمجيات موازنة ذاتية للطيران المستقل.',
+    descEn: 'Dual-IMU STM32H7 flight computer mounted on silicone vibration dampeners, running autonomous altitude hold, wind compensation, and swarm telemetry.',
+    metrics: [['MCU', 'STM32H743'], ['Clock', '480 MHz'], ['Gyro', 'Dual ICM'], ['Port', 'USB-C / CAN']],
+    explodeVec: new THREE.Vector3(0, 0.78, 0), camOffset: new THREE.Vector3(1.15, 0.95, 1.25), macroScale: 2.0,
+    testLabelAr: 'وميض القياس IMU', testLabelEn: 'IMU Diagnostic'
+  },
+  {
+    id: 'battery', num: '07', ar: 'بطارية 6S الذكية', en: '6S LiPo Smart Pack',
+    descAr: 'بطارية ليثيوم بوليمر بجهد 22.2 فولت وسعة 5200 مللي أمبير مع مؤشر شحن LED مدمج وموصل XT60 يتحمل تيارات عالية أثناء الإنقاذ.',
+    descEn: '22.2V 5200mAh 6S high-discharge LiPo pack with integrated 5-segment LED charge bar and heavy-duty XT60 connector for ~34 min flight endurance.',
+    metrics: [['Config', '6S 22.2V'], ['Capacity', '5200 mAh'], ['Discharge', '50C'], ['Endurance', '~34 min']],
+    explodeVec: new THREE.Vector3(0, -0.78, -0.25), camOffset: new THREE.Vector3(1.75, 1.0, 1.9), macroScale: 1.75,
+    testLabelAr: 'فحص الشحن LED', testLabelEn: 'Check Cell LEDs'
+  },
+  {
+    id: 'gps', num: '08', ar: 'هوائي GPS والبوصلة', en: 'RTK GPS / Compass Mast',
+    descAr: 'ساري كربوني مرتفع يبعد البوصلة عن التداخل المغناطيسي للمحركات، ويدعم أنظمة الملاحة المتعددة لتثبيت موقع المفقودين بدقة سنتيمترية.',
+    descEn: 'Elevated carbon mast isolating the dual-band magnetometer from motor EMI, fusing multi-GNSS signals for high-precision rescue coordinate pinning.',
+    metrics: [['GNSS', 'GPS/GAL/GLO'], ['Accuracy', '±0.3 m RTK'], ['Rate', '10 Hz'], ['Compass', 'IST8310']],
+    explodeVec: new THREE.Vector3(0, 2.05, -0.75), camOffset: new THREE.Vector3(1.1, 0.85, 1.3), macroScale: 1.95,
+    testLabelAr: 'نبض إشارة القمر', testLabelEn: 'Ping Satellite'
+  },
+  {
+    id: 'gimbal', num: '09', ar: 'الكاميرا الحرارية والمثبت', en: '3-Axis EO / FLIR Gimbal',
+    descAr: 'مثبت ثلاثي المحاور يحمل كاميرتين: بصرية عالية الدقة وحرارية FLIR بطلاء زجاجي مضاد للانعكاس لتمييز حرارة البشر عن الحيوانات ليلاً وسط الدخان.',
+    descEn: 'Stabilized 3-axis yoke carrying dual optical EO + FLIR thermal LWIR lenses with multi-coated glass optics to distinguish humans from wildlife through fog.',
+    metrics: [['EO Cam', '4K 60fps'], ['Thermal', '640×512'], ['Axes', '3-Axis FOC'], ['Zoom', '12× Hybrid']],
+    explodeVec: new THREE.Vector3(0, -0.82, 1.15), camOffset: new THREE.Vector3(1.15, 0.55, 1.65), macroScale: 2.0,
+    testLabelAr: 'استعراض حركة الجيمبل', testLabelEn: 'Sweep Gimbal'
+  }
+];
+
+const STAGES = [
+  { id: 1, nameAr: 'الفجر الهادئ', nameEn: 'Calm Twilight', weather: 'clear', survivors: 3, animals: 4, windBase: 2.0 },
+  { id: 2, nameAr: 'ممر الأمطار', nameEn: 'Rainy Ridge', weather: 'rain', survivors: 4, animals: 5, windBase: 5.5 },
+  { id: 3, nameAr: 'عاصفة الغبار', nameEn: 'Dust Storm', weather: 'dust', survivors: 4, animals: 6, windBase: 9.2 },
+  { id: 4, nameAr: 'إعصار الليل', nameEn: 'Night Tornado', weather: 'tornado', survivors: 5, animals: 6, windBase: 14.5 }
+];
+
+const WEATHER_LABELS = {
+  clear: { ar: 'صحو', en: 'Clear' },
+  rain: { ar: 'أمطار', en: 'Rain' },
+  dust: { ar: 'غبار', en: 'Dust' },
+  tornado: { ar: 'إعصار', en: 'Tornado' }
+};
+
+const I18N = {
+  ar: {
+    brandTitle: 'AEGIS SAR • ULTRA',
+    brandSub: 'IEEE AESS ASU • مختبر 3D والإنقاذ',
+    navLab: 'مختبر التفكيك', navGame: 'محاكي الإنقاذ', navLb: 'المتصدرين',
+    eyebrow: 'IEEE AESS Student Branch • جامعة العلوم التطبيقية 2026',
+    introTitle: 'AEGIS SAR — مختبر الإنقاذ الجوي',
+    introSub: 'تجربة ثلاثية الأبعاد فائقة الجودة: فكّك درون الإنقاذ قطعة قطعة، اضغط أو امسك أي جزء (مثل المروحة!) للتكبير الماكرو 360°، ثم حلّق في غابة ديناميكية بالرؤية الحرارية والليلية تحت الأمطار والعواصف والأعاصير.',
+    goodTitle: 'الاستخدام البنّاء والإنساني',
+    goodDesc: 'البحث والإنقاذ الجبلي، كشف المفقودين حرارياً، إيصال المياه والإسعافات الأولية، مراقبة الغابات ومكافحة الحرائق، ومسح التضاريس لدعم فرق الطوارئ.',
+    badTitle: 'خطر الاستخدام المدمّر',
+    badDesc: 'إساءة توظيف الدرونات في الأذى أو التجسس وانتهاك الخصوصية يعرّض الأرواح للخطر. تلتزم IEEE AESS بتسخير الهندسة حصراً لحماية الإنسان وخدمة المجتمع.',
+    namePlaceholder: 'أدخل اسمك للمنافسة في لوحة المتصدرين...',
+    ctaLab: 'ادخل مختبر التفكيك 3D', ctaGame: 'ابدأ مهمة البحث والإنقاذ',
+    footTip: '💡 تلميح: اضغط أو امسك المروحة للتكبير الفوري • يدعم اللمس والجوال والآيباد',
+    labHint: '✨ اضغط أو امسك أي قطعة للتكبير الماكرو 360° • اسحب للتدوير • اصبعين للتقريب',
+    labPanelTitle: 'أدوات الهندسة CAD',
+    explodeLbl: 'نسبة التفكيك', spinLbl: 'دوران', expLbl: 'تفكيك', wireLbl: 'هيكل', autoLbl: 'تدوير',
+    resetView: 'عرض الدرون كامل', macroScaleLbl: 'تكبير', mobTools: 'أدوات CAD',
+    telStage: 'المرحلة', telFound: 'المفقودون',
+    camFollow: 'متابعة', camTop: 'علوية', touchLbl: 'لمس',
+    padScan: 'مسح', padDrop: 'إسقاط', padVis: 'رؤية', padRst: 'توسيط',
+    lbTitle: 'لوحة المتصدرين — AESS ASU', lbSub: 'أسرع وأدق عمليات البحث والإنقاذ المسجّلة على هذا الجهاز',
+    lbName: 'المتسابق', lbStage: 'المرحلة', lbScore: 'النقاط', lbTime: 'الوقت', lbClear: 'مسح السجل', lbClose: 'إغلاق',
+    backLab: '🔧 العودة للمختبر',
+    keysHint: '<kbd>WASD</kbd> حركة • <kbd>Space</kbd>/<kbd>Shift</kbd> ارتفاع • <kbd>V</kbd> كاميرا حرارية/ليلية • <kbd>F</kbd> مسح • <kbd>R</kbd> إسقاط إمداد'
+  },
+  en: {
+    brandTitle: 'AEGIS SAR • ULTRA',
+    brandSub: 'IEEE AESS ASU • 3D LAB & RESCUE',
+    navLab: '3D CAD Lab', navGame: 'Rescue Sim', navLb: 'Leaderboard',
+    eyebrow: 'IEEE AESS Student Branch • ASU Launch 2026',
+    introTitle: 'AEGIS SAR — Aerial Rescue Lab',
+    introSub: 'Ultra-detailed 3D interactive experience: inspect and explode every drone module, tap or hold any part (like the propeller!) for 360° macro zoom, then fly forest rescue missions with FLIR thermal, NVG, and extreme weather.',
+    goodTitle: 'Constructive Humanitarian Use',
+    goodDesc: 'Search & rescue operations, thermal survivor detection, medical & water payload delivery, wildfire prevention, and rapid terrain mapping.',
+    badTitle: 'Harmful Misuse Risks',
+    badDesc: 'Weaponization, harassment, and privacy breaches endanger lives. IEEE AESS commits strictly to humanitarian engineering that protects communities.',
+    namePlaceholder: 'Enter pilot name for the leaderboard...',
+    ctaLab: 'Enter 3D Disassembly Lab', ctaGame: 'Launch Rescue Simulation',
+    footTip: '💡 Tip: Tap or hold the propeller to zoom in • Full mobile & iPad touch support',
+    labHint: '✨ Click or hold any part for 360° Macro Zoom • Drag to orbit • Pinch to zoom',
+    labPanelTitle: 'CAD Controls',
+    explodeLbl: 'Explode', spinLbl: 'Spin', expLbl: 'Explode', wireLbl: 'Wire', autoLbl: 'Orbit',
+    resetView: 'Full Drone View', macroScaleLbl: 'Scale', mobTools: 'CAD',
+    telStage: 'STAGE', telFound: 'FOUND',
+    camFollow: 'Chase', camTop: 'Top', touchLbl: 'Touch',
+    padScan: 'SCAN', padDrop: 'DROP', padVis: 'VIS', padRst: 'RST',
+    lbTitle: 'Leaderboard — AESS ASU', lbSub: 'Fastest and cleanest search-and-rescue runs stored locally',
+    lbName: 'Pilot', lbStage: 'Stage', lbScore: 'Score', lbTime: 'Time', lbClear: 'Clear', lbClose: 'Close',
+    backLab: '🔧 Back to Lab',
+    keysHint: '<kbd>WASD</kbd> Move • <kbd>Space</kbd>/<kbd>Shift</kbd> Altitude • <kbd>V</kbd> EO/NVG/FLIR • <kbd>F</kbd> Scan • <kbd>R</kbd> Drop Kit'
+  }
+};
+
+/* =====================================================================
+   2. PROCEDURAL PBR TEXTURES
+   ===================================================================== */
+function makeCarbonTextures() {
+  const size = 256;
+  const col = document.createElement('canvas');
+  const bump = document.createElement('canvas');
+  const rough = document.createElement('canvas');
+  col.width = bump.width = rough.width = size;
+  col.height = bump.height = rough.height = size;
+  const cCtx = col.getContext('2d'), bCtx = bump.getContext('2d'), rCtx = rough.getContext('2d');
+  const step = 16;
+  for (let y = 0; y < size; y += step) {
+    for (let x = 0; x < size; x += step) {
+      const diag = ((x / step) + (y / step)) % 2 === 0;
+      const g = diag ? cCtx.createLinearGradient(x, y, x + step, y) : cCtx.createLinearGradient(x, y, x, y + step);
+      g.addColorStop(0, diag ? '#0f1018' : '#0a0b12');
+      g.addColorStop(0.5, diag ? '#2b2d3c' : '#202230');
+      g.addColorStop(1, diag ? '#0c0d14' : '#090a10');
+      cCtx.fillStyle = g; cCtx.fillRect(x, y, step, step);
+      bCtx.fillStyle = diag ? '#c8c8c8' : '#707070'; bCtx.fillRect(x + 1, y + 1, step - 2, step - 2);
+      rCtx.fillStyle = diag ? '#484848' : '#8a8a8a'; rCtx.fillRect(x, y, step, step);
+    }
+  }
+  const makeTex = (canvas, isColor) => {
+    const t = new THREE.CanvasTexture(canvas);
+    t.wrapS = t.wrapT = THREE.RepeatWrapping;
+    t.repeat.set(3, 3);
+    t.anisotropy = IS_TOUCH ? 4 : 8;
+    if (isColor) t.colorSpace = THREE.SRGBColorSpace;
+    return t;
+  };
+  return { map: makeTex(col, true), bumpMap: makeTex(bump, false), roughnessMap: makeTex(rough, false) };
+}
+
+function makeBrushedMetalTexture(baseHex = '#9ca3af', darkHex = '#4b5563') {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = baseHex; ctx.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 480; i++) {
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(255,255,255,0.08)' : 'rgba(0,0,0,0.09)';
+    ctx.fillRect(0, Math.random() * 256, 256, 1);
+  }
+  ctx.fillStyle = darkHex; ctx.globalAlpha = 0.08; ctx.fillRect(0, 120, 256, 16);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+function makeCopperWindingTexture() {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 128;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#331508'; ctx.fillRect(0, 0, 256, 128);
+  for (let x = 0; x < 256; x += 6) {
+    const g = ctx.createLinearGradient(x, 0, x + 6, 0);
+    g.addColorStop(0, '#5c2308'); g.addColorStop(0.5, '#f59e0b'); g.addColorStop(1, '#4a1b05');
+    ctx.fillStyle = g; ctx.fillRect(x, 0, 6, 128);
+  }
+  for (let y = 0; y < 128; y += 22) { ctx.fillStyle = 'rgba(0,0,0,0.45)'; ctx.fillRect(0, y, 256, 4); }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+function makePCBTexture(label = 'AEGIS-FC H7') {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 512;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#0c1428'; ctx.fillRect(0, 0, 512, 512);
+  ctx.strokeStyle = '#1f3a5f'; ctx.lineWidth = 4;
+  for (let i = 0; i < 42; i++) {
+    const x = 40 + (i % 7) * 65, y = 40 + Math.floor(i / 7) * 72;
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 38, y + (i % 2 ? 22 : -22)); ctx.lineTo(x + 68, y); ctx.stroke();
+  }
+  for (let i = 0; i < 8; i++) {
+    ctx.fillStyle = '#fbbf24'; ctx.fillRect(36 + i * 56, 16, 26, 36); ctx.fillRect(36 + i * 56, 460, 26, 36);
+    ctx.fillStyle = '#0c1428';
+    ctx.beginPath(); ctx.arc(49 + i * 56, 34, 6, 0, Math.PI * 2); ctx.fill();
+    ctx.beginPath(); ctx.arc(49 + i * 56, 478, 6, 0, Math.PI * 2); ctx.fill();
+  }
+  ctx.strokeStyle = '#a855f7'; ctx.lineWidth = 6; ctx.strokeRect(12, 12, 488, 488);
+  ctx.fillStyle = '#181828'; ctx.fillRect(156, 156, 200, 200);
+  ctx.strokeStyle = '#c084fc'; ctx.lineWidth = 3; ctx.strokeRect(156, 156, 200, 200);
+  ctx.fillStyle = '#e9d5ff'; ctx.font = 'bold 26px monospace'; ctx.textAlign = 'center'; ctx.fillText(label, 256, 248);
+  ctx.fillStyle = '#22d3ee'; ctx.font = 'bold 18px monospace'; ctx.fillText('IEEE AESS • REV 4.5', 256, 282);
+  ctx.fillStyle = '#94a3b8'; ctx.font = '14px monospace'; ctx.fillText('480MHz • DUAL IMU • CAN', 256, 312);
+  const t = new THREE.CanvasTexture(c);
+  t.anisotropy = IS_TOUCH ? 4 : 8; t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+function makeBatteryLabelTexture() {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 256;
+  const ctx = c.getContext('2d');
+  const g = ctx.createLinearGradient(0, 0, 512, 256);
+  g.addColorStop(0, '#18102d'); g.addColorStop(0.5, '#3b1d70'); g.addColorStop(1, '#120824');
+  ctx.fillStyle = g; ctx.fillRect(0, 0, 512, 256);
+  ctx.fillStyle = '#a855f7'; ctx.fillRect(0, 0, 512, 18);
+  ctx.fillStyle = '#22d3ee'; ctx.fillRect(0, 238, 512, 18);
+  ctx.fillStyle = '#ffffff'; ctx.font = '900 46px sans-serif'; ctx.fillText('AEGIS 6S', 34, 96);
+  ctx.fillStyle = '#22d3ee'; ctx.font = 'bold 34px monospace'; ctx.fillText('5200mAh 22.2V', 34, 152);
+  ctx.fillStyle = '#ddd6fe'; ctx.font = 'bold 20px monospace'; ctx.fillText('50C HIGH DISCHARGE • IEEE AESS', 34, 196);
+  ctx.fillStyle = '#fbbf24'; ctx.fillRect(408, 70, 68, 68);
+  ctx.fillStyle = '#111'; ctx.font = 'bold 42px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('!', 442, 118);
+  const t = new THREE.CanvasTexture(c); t.anisotropy = IS_TOUCH ? 4 : 8; t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+function makeCanopyBadgeTexture() {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 256;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#150c2b'; ctx.fillRect(0, 0, 512, 256);
+  const grad = ctx.createLinearGradient(0, 0, 512, 256);
+  grad.addColorStop(0, 'rgba(124,58,237,0.45)'); grad.addColorStop(1, 'rgba(34,211,238,0.18)');
+  ctx.fillStyle = grad; ctx.fillRect(0, 0, 512, 256);
+  ctx.strokeStyle = '#c084fc'; ctx.lineWidth = 6; ctx.strokeRect(18, 18, 476, 220);
+  ctx.fillStyle = '#ffffff'; ctx.font = '900 58px sans-serif'; ctx.textAlign = 'center'; ctx.fillText('AEGIS SAR', 256, 122);
+  ctx.fillStyle = '#22d3ee'; ctx.font = 'bold 26px monospace'; ctx.fillText('IEEE AESS • ASU TEAM', 256, 174);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+function makeLabFloorTexture() {
+  const c = document.createElement('canvas'); c.width = 1024; c.height = 1024;
+  const ctx = c.getContext('2d');
+  const rGrad = ctx.createRadialGradient(512, 512, 30, 512, 512, 512);
+  rGrad.addColorStop(0, '#2a1655'); rGrad.addColorStop(0.55, '#0f0824'); rGrad.addColorStop(1, '#05020d');
+  ctx.fillStyle = rGrad; ctx.fillRect(0, 0, 1024, 1024);
+  ctx.strokeStyle = 'rgba(168,85,247,0.22)'; ctx.lineWidth = 2;
+  for (let i = 0; i <= 1024; i += 64) {
+    ctx.beginPath(); ctx.moveTo(i, 0); ctx.lineTo(i, 1024); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, i); ctx.lineTo(1024, i); ctx.stroke();
+  }
+  [140, 260, 380, 460].forEach((r, idx) => {
+    ctx.strokeStyle = idx % 2 === 0 ? 'rgba(192,132,252,0.5)' : 'rgba(34,211,238,0.28)';
+    ctx.lineWidth = idx === 1 ? 3 : 2; ctx.setLineDash(idx === 2 ? [14, 10] : []);
+    ctx.beginPath(); ctx.arc(512, 512, r, 0, Math.PI * 2); ctx.stroke();
+  });
+  ctx.setLineDash([]);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+function makeForestGroundTexture() {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 512;
+  const ctx = c.getContext('2d');
+  ctx.fillStyle = '#1b311d'; ctx.fillRect(0, 0, 512, 512);
+  const palette = ['#213e22', '#2b4f2a', '#162816', '#33592f', '#3a3222'];
+  for (let i = 0; i < 3600; i++) {
+    ctx.fillStyle = palette[Math.floor(Math.random() * palette.length)];
+    ctx.globalAlpha = 0.35 + Math.random() * 0.4;
+    const s = 2 + Math.random() * 8;
+    ctx.fillRect(Math.random() * 512, Math.random() * 512, s, s);
+  }
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping; t.repeat.set(16, 16); t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+function makePropBlurTexture() {
+  const c = document.createElement('canvas'); c.width = 256; c.height = 256;
+  const ctx = c.getContext('2d');
+  const rg = ctx.createRadialGradient(128, 128, 18, 128, 128, 126);
+  rg.addColorStop(0, 'rgba(192,132,252,0.0)'); rg.addColorStop(0.25, 'rgba(200,200,220,0.16)');
+  rg.addColorStop(0.82, 'rgba(192,132,252,0.22)'); rg.addColorStop(0.95, 'rgba(34,211,238,0.45)');
+  rg.addColorStop(1, 'rgba(34,211,238,0.0)');
+  ctx.fillStyle = rg; ctx.beginPath(); ctx.arc(128, 128, 126, 0, Math.PI * 2); ctx.fill();
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
+/* =====================================================================
+   3. WEB AUDIO ENGINE (iOS unlock + visibility pause)
+   ===================================================================== */
+class AudioEngine {
+  constructor() {
+    this.ctx = null; this.enabled = true; this.master = null;
+    this.rotorOsc = null; this.rotorGain = null; this.windGain = null; this.windFilter = null;
+  }
+  unlock() {
+    try {
+      if (!this.ctx) {
+        const AC = window.AudioContext || window.webkitAudioContext;
+        if (!AC) return;
+        this.ctx = new AC();
+        this.master = this.ctx.createGain();
+        this.master.gain.value = this.enabled ? 0.34 : 0;
+        this.master.connect(this.ctx.destination);
+
+        this.rotorOsc = this.ctx.createOscillator();
+        this.rotorOsc.type = 'sawtooth'; this.rotorOsc.frequency.value = 110;
+        const rFilter = this.ctx.createBiquadFilter();
+        rFilter.type = 'lowpass'; rFilter.frequency.value = 340;
+        this.rotorGain = this.ctx.createGain(); this.rotorGain.gain.value = 0;
+        this.rotorOsc.connect(rFilter); rFilter.connect(this.rotorGain); this.rotorGain.connect(this.master);
+        this.rotorOsc.start();
+
+        const bufSize = this.ctx.sampleRate * 2;
+        const buf = this.ctx.createBuffer(1, bufSize, this.ctx.sampleRate);
+        const data = buf.getChannelData(0);
+        for (let i = 0; i < bufSize; i++) data[i] = Math.random() * 2 - 1;
+        const noise = this.ctx.createBufferSource(); noise.buffer = buf; noise.loop = true;
+        this.windFilter = this.ctx.createBiquadFilter();
+        this.windFilter.type = 'bandpass'; this.windFilter.frequency.value = 350; this.windFilter.Q.value = 0.7;
+        this.windGain = this.ctx.createGain(); this.windGain.gain.value = 0;
+        noise.connect(this.windFilter); this.windFilter.connect(this.windGain); this.windGain.connect(this.master);
+        noise.start();
+      }
+      if (this.ctx.state === 'suspended') this.ctx.resume();
+    } catch {}
+  }
+  setEnabled(on) {
+    this.enabled = on;
+    if (this.master && this.ctx) this.master.gain.setTargetAtTime(on ? 0.34 : 0, this.ctx.currentTime, 0.08);
+  }
+  beep(freq = 640, dur = 0.08, type = 'sine', vol = 0.24) {
+    if (!this.enabled || !this.ctx || this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime;
+    const o = this.ctx.createOscillator(), g = this.ctx.createGain();
+    o.type = type; o.frequency.setValueAtTime(freq, t);
+    g.gain.setValueAtTime(vol, t); g.gain.exponentialRampToValueAtTime(0.001, t + dur);
+    o.connect(g); g.connect(this.master); o.start(t); o.stop(t + dur);
+  }
+  update(mode, speed, weather, spinActive) {
+    if (!this.ctx || !this.enabled || this.ctx.state !== 'running') return;
+    const t = this.ctx.currentTime;
+    if (mode === 'game') {
+      this.rotorGain.gain.setTargetAtTime(0.11 + Math.min(speed * 0.008, 0.1), t, 0.1);
+      this.rotorOsc.frequency.setTargetAtTime(98 + speed * 5.2, t, 0.1);
+      const wMap = { clear: [0.03, 300], rain: [0.16, 1100], dust: [0.22, 420], tornado: [0.36, 280] };
+      const [wg, wf] = wMap[weather] || [0.04, 300];
+      this.windGain.gain.setTargetAtTime(wg, t, 0.25);
+      this.windFilter.frequency.setTargetAtTime(wf, t, 0.25);
+    } else {
+      this.rotorGain.gain.setTargetAtTime(spinActive ? 0.065 : 0, t, 0.15);
+      this.rotorOsc.frequency.setTargetAtTime(spinActive ? 132 : 90, t, 0.15);
+      this.windGain.gain.setTargetAtTime(0, t, 0.2);
+    }
+  }
+}
+const audio = new AudioEngine();
+document.addEventListener('visibilitychange', () => {
+  if (!audio.ctx) return;
+  if (document.hidden && audio.ctx.state === 'running') audio.ctx.suspend();
+  else if (!document.hidden && audio.enabled && audio.ctx.state === 'suspended') audio.ctx.resume();
+});
+
+/* =====================================================================
+   4. THREE.JS RENDERER, MOBILE QUALITY PROFILES & CONTEXT RECOVERY
+   ===================================================================== */
+const canvas = document.getElementById('app-canvas');
+let renderer;
+try {
+  renderer = new THREE.WebGLRenderer({ canvas, antialias: !IS_TOUCH, powerPreference: 'high-performance' });
+} catch (e) {
+  document.getElementById('webgl-error').classList.add('show');
+  throw e;
+}
+let qualityMode = localStorage.getItem('aegis_quality') || (IS_TOUCH ? 'auto' : 'hd');
+function applyQualityProfile() {
+  const dprCap = qualityMode === 'eco' ? 1.0 : (IS_TOUCH ? 1.5 : 2.0);
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, dprCap));
+  renderer.shadowMap.enabled = qualityMode !== 'eco';
+  const sz = (qualityMode === 'hd' && !IS_TOUCH) ? 2048 : 1024;
+  if (typeof keyLight !== 'undefined' && keyLight.shadow.mapSize.x !== sz) {
+    keyLight.shadow.mapSize.set(sz, sz);
+    if (keyLight.shadow.map) { keyLight.shadow.map.dispose(); keyLight.shadow.map = null; }
+  }
+  const qBtn = document.getElementById('btn-perf');
+  if (qBtn) qBtn.textContent = qualityMode === 'eco' ? 'ECO' : 'HD';
+}
+
+renderer.setSize(window.innerWidth, window.innerHeight);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+renderer.toneMappingExposure = 1.18;
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFShadowMap;
+
+canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); }, false);
+canvas.addEventListener('webglcontextrestored', () => { resizeViewport(); }, false);
+
+const scene = new THREE.Scene();
+scene.background = new THREE.Color(0x060312);
+scene.fog = new THREE.FogExp2(0x090418, 0.018);
+
+const pmrem = new THREE.PMREMGenerator(renderer);
+scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+scene.environmentIntensity = 0.88;
+
+const camera = new THREE.PerspectiveCamera(46, window.innerWidth / window.innerHeight, 0.05, 450);
+const initScale = camera.aspect < 0.85 ? Math.min(1.85, 0.96 / camera.aspect) : 1.0;
+camera.position.set(4.1 * initScale, 2.55 * (1 + (initScale - 1) * 0.55), 4.7 * initScale);
+
+const controls = new OrbitControls(camera, canvas);
+controls.enableDamping = true;
+controls.dampingFactor = 0.07;
+controls.minDistance = 0.45;
+controls.maxDistance = 12;
+controls.maxPolarAngle = Math.PI * 0.56;
+controls.enablePan = false;
+controls.autoRotate = true;
+controls.autoRotateSpeed = 0.65;
+controls.touches = { ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_ROTATE };
+
+const carbonTex = makeCarbonTextures();
+const brushedAluTex = makeBrushedMetalTexture('#c4cad6', '#6b7280');
+const brushedPurpleTex = makeBrushedMetalTexture('#a855f7', '#581c87');
+const copperTex = makeCopperWindingTexture();
+const fcPcbTex = makePCBTexture('AEGIS-FC H7');
+const escPcbTex = makePCBTexture('ESC 4in1 60A');
+const batLabelTex = makeBatteryLabelTexture();
+const canopyBadgeTex = makeCanopyBadgeTexture();
+const propBlurTex = makePropBlurTexture();
+
+const matCarbon = new THREE.MeshPhysicalMaterial({ color: 0xffffff, map: carbonTex.map, bumpMap: carbonTex.bumpMap, bumpScale: 0.015, roughnessMap: carbonTex.roughnessMap, roughness: 0.42, metalness: 0.25, clearcoat: 0.65, clearcoatRoughness: 0.24 });
+const matCarbonBlade = new THREE.MeshPhysicalMaterial({ color: 0x262634, map: carbonTex.map, bumpMap: carbonTex.bumpMap, bumpScale: 0.01, roughness: 0.3, metalness: 0.35, clearcoat: 0.9, clearcoatRoughness: 0.14 });
+const matTipAccent = new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0x0891b2, emissiveIntensity: 0.45, roughness: 0.25, metalness: 0.2 });
+const matTipPurple = new THREE.MeshStandardMaterial({ color: 0xc084fc, emissive: 0x7c3aed, emissiveIntensity: 0.45, roughness: 0.25, metalness: 0.2 });
+const matAlu = new THREE.MeshStandardMaterial({ color: 0xd8dee9, map: brushedAluTex, metalness: 0.92, roughness: 0.26 });
+const matDarkMetal = new THREE.MeshStandardMaterial({ color: 0x1e1f2c, metalness: 0.85, roughness: 0.34 });
+const matPurpleAnod = new THREE.MeshPhysicalMaterial({ color: 0xc084fc, map: brushedPurpleTex, metalness: 0.86, roughness: 0.24, clearcoat: 0.55, clearcoatRoughness: 0.2 });
+const matCopper = new THREE.MeshStandardMaterial({ color: 0xffb347, map: copperTex, metalness: 0.88, roughness: 0.28 });
+const matGold = new THREE.MeshStandardMaterial({ color: 0xfbbf24, metalness: 0.96, roughness: 0.2 });
+const matCanopy = new THREE.MeshPhysicalMaterial({ color: 0x1a1033, roughness: 0.18, metalness: 0.35, clearcoat: 1.0, clearcoatRoughness: 0.09 });
+const matRubber = new THREE.MeshStandardMaterial({ color: 0x121218, roughness: 0.92, metalness: 0.05 });
+const matLensGlass = new THREE.MeshPhysicalMaterial({ color: 0x0ea5e9, metalness: 0.15, roughness: 0.04, clearcoat: 1.0, clearcoatRoughness: 0.03, reflectivity: 1.0, emissive: 0x0369a1, emissiveIntensity: 0.35 });
+const matFlirGlass = new THREE.MeshPhysicalMaterial({ color: 0x2e1065, metalness: 0.72, roughness: 0.08, clearcoat: 1.0, emissive: 0x7c3aed, emissiveIntensity: 0.3 });
+
+/* =====================================================================
+   5. HIGH-DETAIL 3D DRONE BUILDER (Thumb-friendly hitboxes included!)
+   ===================================================================== */
+function createTwistedPropellerBlade(length, direction = 1, matMain, matTip) {
+  const bladeGroup = new THREE.Group();
+  const segs = 14, geo = new THREE.BufferGeometry();
+  const positions = [], uvs = [], indices = [];
+  const profile = [[0.00, 0.015], [0.22, 0.024], [0.55, 0.019], [1.0, 0.003], [0.55, -0.009], [0.20, -0.008]];
+  const pCount = profile.length;
+  for (let i = 0; i <= segs; i++) {
+    const t = i / segs, r = 0.075 + t * length;
+    const chord = (0.145 * Math.sin(Math.pow(t, 0.65) * Math.PI * 0.92) + 0.045 * (1 - t));
+    const thick = 1.0 - t * 0.62, twist = direction * (0.44 * (1 - t) + 0.11);
+    const sweep = direction * (0.045 * Math.sin(t * Math.PI) - 0.02 * t * t);
+    const cosT = Math.cos(twist), sinT = Math.sin(twist);
+    for (let j = 0; j < pCount; j++) {
+      const px = (profile[j][0] - 0.36) * chord, py = profile[j][1] * thick * 1.15;
+      positions.push(r, px * sinT + py * cosT, px * cosT - py * sinT + sweep);
+      uvs.push(t * 2.2, j / pCount);
+    }
+  }
+  for (let i = 0; i < segs; i++) {
+    for (let j = 0; j < pCount; j++) {
+      const nextJ = (j + 1) % pCount, a = i * pCount + j, b = (i + 1) * pCount + j, c = (i + 1) * pCount + nextJ, d = i * pCount + nextJ;
+      indices.push(a, b, c, a, c, d);
+    }
+  }
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices); geo.computeVertexNormals();
+  const bladeMesh = new THREE.Mesh(geo, matMain);
+  bladeMesh.castShadow = true; bladeMesh.receiveShadow = true;
+  bladeGroup.add(bladeMesh);
+
+  const tipMesh = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.012, 0.068), matTip);
+  tipMesh.position.set(0.075 + length * 0.90, 0.002, direction * 0.008);
+  tipMesh.rotation.x = direction * 0.14;
+  bladeGroup.add(tipMesh);
+  return bladeGroup;
+}
+
+function buildDrone() {
+  const root = new THREE.Group();
+  const partGroups = {}, partBasePos = {}, partHighlightMeshes = {};
+  const propRotors = [], motorBells = [], motorGroups = [], ledMaterials = [], batLedMats = [], hitMeshes = [];
+  let gimbalHead = null, gpsRingMat = null;
+
+  const registerPart = (id, group) => {
+    group.userData.partId = id;
+    partGroups[id] = group; partBasePos[id] = group.position.clone(); partHighlightMeshes[id] = [];
+    root.add(group);
+  };
+  const markClickable = (id, obj) => {
+    obj.traverse((child) => {
+      if (child.isMesh) {
+        child.userData.partId = id; hitMeshes.push(child);
+        if (!child.userData.isHitbox) partHighlightMeshes[id].push(child);
+      }
+    });
+  };
+  const addHitSphere = (parent, radius, x, y, z) => {
+    const h = new THREE.Mesh(new THREE.SphereGeometry(radius, 8, 8), new THREE.MeshBasicMaterial({ visible: false }));
+    h.position.set(x, y, z); h.userData.isHitbox = true; parent.add(h);
+  };
+
+  const armPositions = [
+    { x: 1.18, z: 1.18, dir: 1, col: 0x22d3ee, nav: 0x22c55e },
+    { x: -1.18, z: 1.18, dir: -1, col: 0x22d3ee, nav: 0xef4444 },
+    { x: 1.18, z: -1.18, dir: -1, col: 0xc084fc, nav: 0xa855f7 },
+    { x: -1.18, z: -1.18, dir: 1, col: 0xc084fc, nav: 0xa855f7 }
+  ];
+
+  // 01. FRAME
+  const frameGrp = new THREE.Group();
+  const plateShape = new THREE.Shape();
+  plateShape.moveTo(-0.56, -0.82); plateShape.lineTo(0.56, -0.82); plateShape.lineTo(0.68, -0.45);
+  plateShape.lineTo(0.68, 0.45); plateShape.lineTo(0.52, 0.85); plateShape.lineTo(-0.52, 0.85);
+  plateShape.lineTo(-0.68, 0.45); plateShape.lineTo(-0.68, -0.45); plateShape.closePath();
+  const plateGeo = new THREE.ExtrudeGeometry(plateShape, { depth: 0.045, bevelEnabled: true, bevelThickness: 0.012, bevelSize: 0.015, bevelSegments: 3 });
+  plateGeo.rotateX(Math.PI / 2);
+  const bottomPlate = new THREE.Mesh(plateGeo, matCarbon); bottomPlate.position.y = -0.02; bottomPlate.castShadow = true; bottomPlate.receiveShadow = true; frameGrp.add(bottomPlate);
+  const topPlate = new THREE.Mesh(plateGeo, matCarbon); topPlate.scale.set(0.88, 0.85, 0.90); topPlate.position.y = 0.34; topPlate.castShadow = true; frameGrp.add(topPlate);
+
+  const standoffGeo = new THREE.CylinderGeometry(0.032, 0.032, 0.36, 6);
+  const boltGeo = new THREE.CylinderGeometry(0.026, 0.026, 0.025, 6);
+  [[-0.44, -0.58], [0.44, -0.58], [-0.52, 0], [0.52, 0], [-0.42, 0.6], [0.42, 0.6]].forEach(([sx, sz]) => {
+    const st = new THREE.Mesh(standoffGeo, matPurpleAnod); st.position.set(sx, 0.16, sz); st.castShadow = true; frameGrp.add(st);
+    const bt = new THREE.Mesh(boltGeo, matAlu); bt.position.set(sx, 0.36, sz); frameGrp.add(bt);
+  });
+  armPositions.forEach((a) => {
+    const len = Math.hypot(a.x, a.z), angle = Math.atan2(a.x, a.z);
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.145, 0.068, len * 1.02), matCarbon);
+    arm.position.set(a.x * 0.5, 0.02, a.z * 0.5); arm.rotation.y = angle; arm.castShadow = true; arm.receiveShadow = true; frameGrp.add(arm);
+    const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.015, len * 0.72), matPurpleAnod);
+    stripe.position.set(a.x * 0.52, 0.056, a.z * 0.52); stripe.rotation.y = angle; frameGrp.add(stripe);
+    [-0.022, 0, 0.022].forEach((wy) => {
+      const wire = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, len * 0.78, 8), matDarkMetal);
+      wire.rotation.x = Math.PI / 2; wire.rotation.z = -angle;
+      wire.position.set(a.x * 0.52 + Math.cos(angle) * 0.075, 0.015 + wy, a.z * 0.52 - Math.sin(angle) * 0.075);
+      frameGrp.add(wire);
+    });
+    const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.21, 0.04, 24), matDarkMetal);
+    pad.position.set(a.x, 0.035, a.z); pad.castShadow = true; frameGrp.add(pad);
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.026, 0.022, 0.56, 10), matCarbon);
+    leg.position.set(a.x * 0.93, -0.25, a.z * 0.93); leg.rotation.z = a.x > 0 ? 0.16 : -0.16; leg.rotation.x = a.z > 0 ? -0.16 : 0.16; leg.castShadow = true; frameGrp.add(leg);
+    const foot = new THREE.Mesh(new THREE.CylinderGeometry(0.052, 0.06, 0.065, 14), matRubber);
+    foot.position.set(a.x * 0.96, -0.52, a.z * 0.96); foot.castShadow = true; frameGrp.add(foot);
+    const navMat = new THREE.MeshStandardMaterial({ color: a.nav, emissive: a.nav, emissiveIntensity: 2.2, roughness: 0.2 });
+    ledMaterials.push(navMat);
+    const navLed = new THREE.Mesh(new THREE.SphereGeometry(0.032, 12, 12), navMat);
+    navLed.position.set(a.x * 1.13, 0.02, a.z * 1.13); frameGrp.add(navLed);
+  });
+  registerPart('frame', frameGrp); markClickable('frame', frameGrp);
+
+  // 02. CANOPY
+  const canopyGrp = new THREE.Group();
+  const hoodGeo = new THREE.SphereGeometry(0.56, 36, 22, 0, Math.PI * 2, 0, Math.PI * 0.52);
+  hoodGeo.scale(0.92, 0.42, 1.38);
+  const hood = new THREE.Mesh(hoodGeo, matCanopy); hood.position.set(0, 0.36, 0.02); hood.castShadow = true; hood.receiveShadow = true; canopyGrp.add(hood);
+  const badge = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.015, 0.26), new THREE.MeshStandardMaterial({ map: canopyBadgeTex, roughness: 0.22, metalness: 0.35, emissive: 0x3b0764, emissiveIntensity: 0.28 }));
+  badge.position.set(0, 0.585, 0.04); badge.rotation.x = 0.05; canopyGrp.add(badge);
+  const visorMat = new THREE.MeshStandardMaterial({ color: 0xc084fc, emissive: 0xa855f7, emissiveIntensity: 2.4, roughness: 0.1 });
+  ledMaterials.push(visorMat);
+  const visor = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.035, 0.06), visorMat); visor.position.set(0, 0.42, 0.72); canopyGrp.add(visor);
+  [-0.44, 0.44].forEach((sx) => {
+    for (let k = 0; k < 3; k++) {
+      const vent = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.022, 0.16), matPurpleAnod);
+      vent.position.set(sx, 0.42 + k * 0.028, -0.15 + k * 0.14); vent.rotation.z = sx > 0 ? -0.45 : 0.45; canopyGrp.add(vent);
+    }
+  });
+  registerPart('canopy', canopyGrp); markClickable('canopy', canopyGrp);
+
+  // 03. PROPELLERS
+  const propGrp = new THREE.Group();
+  armPositions.forEach((a, idx) => {
+    const rotor = new THREE.Group();
+    rotor.position.set(a.x, 0.305, a.z); rotor.userData.dir = a.dir; rotor.rotation.y = idx * 0.7 + 0.35;
+    const hub = new THREE.Mesh(new THREE.CylinderGeometry(0.072, 0.088, 0.06, 20), matAlu); hub.castShadow = true; rotor.add(hub);
+    const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.048, 0.064, 0.055, 10), idx < 2 ? matTipAccent : matPurpleAnod); cap.position.y = 0.048; cap.castShadow = true; rotor.add(cap);
+    const capTop = new THREE.Mesh(new THREE.SphereGeometry(0.036, 16, 10), matAlu); capTop.scale.y = 0.45; capTop.position.y = 0.074; rotor.add(capTop);
+    for (let kn = 0; kn < 12; kn++) {
+      const ka = (kn / 12) * Math.PI * 2;
+      const rib = new THREE.Mesh(new THREE.BoxGeometry(0.008, 0.044, 0.008), matDarkMetal);
+      rib.position.set(Math.cos(ka) * 0.056, 0.048, Math.sin(ka) * 0.056); rib.rotation.y = -ka; rotor.add(rib);
+    }
+    const washer = new THREE.Mesh(new THREE.TorusGeometry(0.072, 0.006, 8, 24), matGold); washer.rotation.x = Math.PI / 2; washer.position.y = 0.025; rotor.add(washer);
+    [-0.085, 0.085].forEach((bx) => {
+      const bolt = new THREE.Mesh(new THREE.CylinderGeometry(0.011, 0.011, 0.032, 6), matAlu); bolt.position.set(bx, 0.016, 0); rotor.add(bolt);
+    });
+    const tipMat = idx < 2 ? matTipAccent : matTipPurple;
+    const b1 = createTwistedPropellerBlade(0.76, a.dir, matCarbonBlade, tipMat);
+    const b2 = createTwistedPropellerBlade(0.76, a.dir, matCarbonBlade, tipMat); b2.rotation.y = Math.PI; rotor.add(b1, b2);
+    const blurMat = new THREE.MeshBasicMaterial({ map: propBlurTex, transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide });
+    const blurDisc = new THREE.Mesh(new THREE.CircleGeometry(0.84, 36), blurMat); blurDisc.rotation.x = -Math.PI / 2; blurDisc.position.y = 0.01; rotor.add(blurDisc);
+    rotor.userData.blurMat = blurMat;
+    const hitDisc = new THREE.Mesh(new THREE.CylinderGeometry(0.92, 0.92, 0.22, 16), new THREE.MeshBasicMaterial({ visible: false }));
+    hitDisc.userData.isHitbox = true; rotor.add(hitDisc);
+    propGrp.add(rotor); propRotors.push(rotor);
+  });
+  registerPart('propellers', propGrp); markClickable('propellers', propGrp);
+
+  // 04. MOTORS
+  const motorsGrp = new THREE.Group();
+  armPositions.forEach((a) => {
+    const m = new THREE.Group(); m.position.set(a.x, 0.06, a.z);
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(0.165, 0.175, 0.04, 24), matDarkMetal); base.position.y = 0.02; m.add(base);
+    const stator = new THREE.Mesh(new THREE.CylinderGeometry(0.135, 0.135, 0.125, 24), matCopper); stator.position.y = 0.095; m.add(stator);
+    const bell = new THREE.Group(); bell.position.y = 0.12;
+    const outerMat = matAlu.clone(); outerMat.side = THREE.DoubleSide;
+    bell.add(new THREE.Mesh(new THREE.CylinderGeometry(0.175, 0.175, 0.085, 24, 1, true), outerMat));
+    const topCrown = new THREE.Mesh(new THREE.CylinderGeometry(0.17, 0.176, 0.045, 24), matPurpleAnod); topCrown.position.y = 0.06; bell.add(topCrown);
+    for (let f = 0; f < 6; f++) {
+      const fin = new THREE.Mesh(new THREE.BoxGeometry(0.032, 0.018, 0.30), matAlu); fin.position.y = 0.084; fin.rotation.y = (f * Math.PI) / 6; bell.add(fin);
+    }
+    const shaft = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.14, 14), matAlu); shaft.position.y = 0.12; bell.add(shaft);
+    m.add(bell); addHitSphere(m, 0.25, 0, 0.12, 0);
+    motorBells.push(bell); motorGroups.push(m); motorsGrp.add(m);
+  });
+  registerPart('motors', motorsGrp); markClickable('motors', motorsGrp);
+
+  // 05. ESC
+  const escGrp = new THREE.Group();
+  const escBoard = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.04, 0.56), new THREE.MeshStandardMaterial({ map: escPcbTex, roughness: 0.42, metalness: 0.38 }));
+  escBoard.position.y = 0.095; escBoard.castShadow = true; escGrp.add(escBoard);
+  for (let i = -2; i <= 2; i++) {
+    const hs = new THREE.Mesh(new THREE.BoxGeometry(0.42, 0.026, 0.025), matAlu); hs.position.set(0, 0.126, i * 0.075); escGrp.add(hs);
+  }
+  const capCyl = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.13, 14), matPurpleAnod); capCyl.rotation.x = Math.PI / 2; capCyl.position.set(0.22, 0.10, -0.34); escGrp.add(capCyl);
+  const xt60 = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.07, 0.14), matGold); xt60.position.set(-0.08, 0.095, -0.36); escGrp.add(xt60);
+  registerPart('esc', escGrp); markClickable('esc', escGrp);
+
+  // 06. FC H7
+  const fcGrp = new THREE.Group();
+  const fcBoard = new THREE.Mesh(new THREE.BoxGeometry(0.48, 0.036, 0.48), new THREE.MeshStandardMaterial({ map: fcPcbTex, roughness: 0.35, metalness: 0.32 }));
+  fcBoard.position.y = 0.215; fcBoard.castShadow = true; fcGrp.add(fcBoard);
+  [[-0.19, -0.19], [0.19, -0.19], [-0.19, 0.19], [0.19, 0.19]].forEach(([gx, gz]) => {
+    const grom = new THREE.Mesh(new THREE.CylinderGeometry(0.042, 0.042, 0.07, 12), matPurpleAnod); grom.position.set(gx, 0.18, gz); fcGrp.add(grom);
+  });
+  const mcu = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.025, 0.16), matDarkMetal); mcu.position.set(0, 0.242, 0); fcGrp.add(mcu);
+  const usbC = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.034, 0.065), matAlu); usbC.position.set(0.24, 0.23, 0); fcGrp.add(usbC);
+  [0x22d3ee, 0x34d399].forEach((cHex, i) => {
+    const lMat = new THREE.MeshStandardMaterial({ color: cHex, emissive: cHex, emissiveIntensity: 2.5 });
+    ledMaterials.push(lMat);
+    const lMesh = new THREE.Mesh(new THREE.BoxGeometry(0.028, 0.015, 0.028), lMat); lMesh.position.set(-0.14 + i * 0.055, 0.242, 0.17); fcGrp.add(lMesh);
+  });
+  registerPart('fc', fcGrp); markClickable('fc', fcGrp);
+
+  // 07. BATTERY
+  const batGrp = new THREE.Group();
+  const batCase = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.24, 0.94), new THREE.MeshPhysicalMaterial({ map: batLabelTex, roughness: 0.32, metalness: 0.25, clearcoat: 0.45 }));
+  batCase.position.set(0, -0.175, -0.12); batCase.castShadow = true; batGrp.add(batCase);
+  [-0.25, 0.25].forEach((sz) => {
+    const strap = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.258, 0.11), matRubber); strap.position.set(0, -0.175, -0.12 + sz); batGrp.add(strap);
+  });
+  for (let i = 0; i < 5; i++) {
+    const lm = new THREE.MeshStandardMaterial({ color: 0x34d399, emissive: 0x10b981, emissiveIntensity: 1.8 });
+    batLedMats.push(lm);
+    const bar = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.018, 0.03), lm); bar.position.set(-0.16 + i * 0.08, -0.175, -0.598); batGrp.add(bar);
+  }
+  registerPart('battery', batGrp); markClickable('battery', batGrp);
+
+  // 08. GPS MAST (with thumb-friendly hit sphere!)
+  const gpsGrp = new THREE.Group();
+  const mastBase = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.068, 0.06, 12), matPurpleAnod); mastBase.position.set(0, 0.38, -0.58); gpsGrp.add(mastBase);
+  const mastRod = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.02, 0.56, 10), matCarbon); mastRod.position.set(0, 0.67, -0.58); mastRod.castShadow = true; gpsGrp.add(mastRod);
+  const puck = new THREE.Mesh(new THREE.CylinderGeometry(0.185, 0.175, 0.072, 28), matCanopy); puck.position.set(0, 0.96, -0.58); puck.castShadow = true; gpsGrp.add(puck);
+  gpsRingMat = new THREE.MeshStandardMaterial({ color: 0x22d3ee, emissive: 0x06b6d4, emissiveIntensity: 1.6 });
+  const puckRing = new THREE.Mesh(new THREE.TorusGeometry(0.182, 0.012, 10, 32), gpsRingMat); puckRing.rotation.x = Math.PI / 2; puckRing.position.set(0, 0.96, -0.58); gpsGrp.add(puckRing);
+  const arrow = new THREE.Mesh(new THREE.ConeGeometry(0.045, 0.12, 3), matGold); arrow.rotation.x = Math.PI / 2; arrow.position.set(0, 1.005, -0.52); gpsGrp.add(arrow);
+  addHitSphere(gpsGrp, 0.28, 0, 0.96, -0.58);
+  registerPart('gps', gpsGrp); markClickable('gps', gpsGrp);
+
+  // 09. GIMBAL (with thumb-friendly hit sphere!)
+  const gimbalGrp = new THREE.Group();
+  const dampPlate = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.03, 0.28), matCarbon); dampPlate.position.set(0, -0.09, 0.68); gimbalGrp.add(dampPlate);
+  [[-0.12, 0.58], [0.12, 0.58], [-0.12, 0.78], [0.12, 0.78]].forEach(([dx, dz]) => {
+    const ball = new THREE.Mesh(new THREE.SphereGeometry(0.032, 12, 12), matPurpleAnod); ball.position.set(dx, -0.125, dz); gimbalGrp.add(ball);
+  });
+  const yokeArm = new THREE.Mesh(new THREE.BoxGeometry(0.38, 0.04, 0.09), matAlu); yokeArm.position.set(0, -0.175, 0.68); gimbalGrp.add(yokeArm);
+  [-0.17, 0.17].forEach((sx) => { const side = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.26, 0.08), matDarkMetal); side.position.set(sx, -0.285, 0.68); gimbalGrp.add(side); });
+  gimbalHead = new THREE.Group(); gimbalHead.position.set(0, -0.34, 0.72);
+  const pod = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.21, 0.24), matDarkMetal); pod.castShadow = true; gimbalHead.add(pod);
+  const eoBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.068, 0.072, 0.08, 24), matAlu); eoBarrel.rotation.x = Math.PI / 2; eoBarrel.position.set(-0.068, 0.01, 0.13); gimbalHead.add(eoBarrel);
+  const eoGlass = new THREE.Mesh(new THREE.SphereGeometry(0.056, 20, 14), matLensGlass); eoGlass.scale.z = 0.35; eoGlass.position.set(-0.068, 0.01, 0.165); gimbalHead.add(eoGlass);
+  const flirBarrel = new THREE.Mesh(new THREE.CylinderGeometry(0.058, 0.062, 0.095, 24), matPurpleAnod); flirBarrel.rotation.x = Math.PI / 2; flirBarrel.position.set(0.072, 0.01, 0.13); gimbalHead.add(flirBarrel);
+  const flirGlass = new THREE.Mesh(new THREE.SphereGeometry(0.046, 20, 14), matFlirGlass); flirGlass.scale.z = 0.28; flirGlass.position.set(0.072, 0.01, 0.172); gimbalHead.add(flirGlass);
+  const lrf = new THREE.Mesh(new THREE.CylinderGeometry(0.016, 0.016, 0.03, 12), matTipAccent); lrf.rotation.x = Math.PI / 2; lrf.position.set(0, -0.068, 0.125); gimbalHead.add(lrf);
+  gimbalGrp.add(gimbalHead); addHitSphere(gimbalGrp, 0.30, 0, -0.32, 0.72);
+  registerPart('gimbal', gimbalGrp); markClickable('gimbal', gimbalGrp);
+
+  const scanRingMat = new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0, side: THREE.DoubleSide, depthWrite: false });
+  const scanRing = new THREE.Mesh(new THREE.RingGeometry(0.7, 1.0, 48), scanRingMat);
+  scanRing.rotation.x = -Math.PI / 2; scanRing.position.y = -0.35; root.add(scanRing);
+
+  return { root, partGroups, partBasePos, partHighlightMeshes, propRotors, motorBells, motorGroups, ledMaterials, gimbalHead, batLedMats, gpsRingMat, hitMeshes, scanRing, scanRingMat };
+}
+
+const drone = buildDrone();
+scene.add(drone.root);
+
+/* =====================================================================
+   6. STUDIO LAB ENVIRONMENT
+   ===================================================================== */
+const labEnv = new THREE.Group();
+const labFloor = new THREE.Mesh(new THREE.CircleGeometry(14, 72), new THREE.MeshStandardMaterial({ map: makeLabFloorTexture(), roughness: 0.38, metalness: 0.55 }));
+labFloor.rotation.x = -Math.PI / 2; labFloor.position.y = -0.92; labFloor.receiveShadow = true; labEnv.add(labFloor);
+const haloRing = new THREE.Mesh(new THREE.TorusGeometry(2.35, 0.018, 12, 96), new THREE.MeshBasicMaterial({ color: 0xa855f7, transparent: true, opacity: 0.48 }));
+haloRing.rotation.x = Math.PI / 2; haloRing.position.y = -0.88; labEnv.add(haloRing);
+const innerHalo = new THREE.Mesh(new THREE.TorusGeometry(1.75, 0.01, 10, 80), new THREE.MeshBasicMaterial({ color: 0x22d3ee, transparent: true, opacity: 0.35 }));
+innerHalo.rotation.x = Math.PI / 2; innerHalo.position.y = -0.86; labEnv.add(innerHalo);
+
+const moteCount = IS_TOUCH ? 95 : 160;
+const motePos = new Float32Array(moteCount * 3);
+for (let i = 0; i < moteCount; i++) {
+  motePos[i * 3] = (Math.random() - 0.5) * 14; motePos[i * 3 + 1] = -0.6 + Math.random() * 6.5; motePos[i * 3 + 2] = (Math.random() - 0.5) * 14;
+}
+const moteGeo = new THREE.BufferGeometry(); moteGeo.setAttribute('position', new THREE.BufferAttribute(motePos, 3));
+const labMotes = new THREE.Points(moteGeo, new THREE.PointsMaterial({ color: 0xc084fc, size: 0.048, transparent: true, opacity: 0.55 }));
+labEnv.add(labMotes);
+
+scene.add(new THREE.HemisphereLight(0xd8b4fe, 0x160a2e, 1.0));
+var keyLight = new THREE.DirectionalLight(0xffffff, 2.75);
+keyLight.position.set(5.5, 8.5, 6.2); keyLight.castShadow = true;
+keyLight.shadow.mapSize.set(IS_TOUCH ? 1024 : 2048, IS_TOUCH ? 1024 : 2048);
+keyLight.shadow.camera.near = 1; keyLight.shadow.camera.far = 36;
+keyLight.shadow.camera.left = -8; keyLight.shadow.camera.right = 8; keyLight.shadow.camera.top = 8; keyLight.shadow.camera.bottom = -8;
+keyLight.shadow.bias = -0.0005; keyLight.shadow.normalBias = 0.02;
+scene.add(keyLight); scene.add(keyLight.target);
+const rimPurple = new THREE.DirectionalLight(0xa855f7, 2.1); rimPurple.position.set(-6, 3.8, -5.5); scene.add(rimPurple);
+const fillCyan = new THREE.DirectionalLight(0x22d3ee, 1.25); fillCyan.position.set(4.5, 1.5, -5.2); scene.add(fillCyan);
+scene.add(labEnv);
+applyQualityProfile();
+
+/* =====================================================================
+   7. FOREST RESCUE WORLD + DROP-ZONE GROUND RING
+   ===================================================================== */
+const worldSize = 180;
+const terrainHeight = (x, z) => {
+  const d = Math.hypot(x, z), ridge = Math.max(0, d - 58) * 0.28;
+  return Math.sin(x * 0.055) * 1.8 + Math.cos(z * 0.062) * 1.6 + Math.sin((x + z) * 0.028) * 2.2 + ridge;
+};
+
+const forestEnv = new THREE.Group(); forestEnv.visible = false;
+const groundGeo = new THREE.PlaneGeometry(worldSize, worldSize, IS_TOUCH ? 54 : 72, IS_TOUCH ? 54 : 72);
+groundGeo.rotateX(-Math.PI / 2);
+const gp = groundGeo.attributes.position;
+for (let i = 0; i < gp.count; i++) gp.setY(i, terrainHeight(gp.getX(i), gp.getZ(i)));
+groundGeo.computeVertexNormals();
+const forestGroundMat = new THREE.MeshStandardMaterial({ map: makeForestGroundTexture(), roughness: 0.92, metalness: 0.04 });
+const forestGround = new THREE.Mesh(groundGeo, forestGroundMat); forestGround.receiveShadow = true; forestEnv.add(forestGround);
+
+const water = new THREE.Mesh(new THREE.CircleGeometry(14, 36), new THREE.MeshPhysicalMaterial({ color: 0x0e4f6e, roughness: 0.08, metalness: 0.15, clearcoat: 1.0, transparent: true, opacity: 0.88 }));
+water.rotation.x = -Math.PI / 2; water.position.set(-22, -0.35, -18); forestEnv.add(water);
+
+const TREE_COUNT = IS_TOUCH ? 165 : 220;
+const trunks = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.32, 0.48, 3.8, 7), new THREE.MeshStandardMaterial({ color: 0x422b1a, roughness: 0.95 }), TREE_COUNT);
+const foliageMat = new THREE.MeshStandardMaterial({ color: 0x1d4d2c, roughness: 0.88 });
+const foliageTopMat = new THREE.MeshStandardMaterial({ color: 0x266337, roughness: 0.86 });
+const foliage1 = new THREE.InstancedMesh(new THREE.ConeGeometry(2.35, 5.4, 7), foliageMat, TREE_COUNT);
+const foliage2 = new THREE.InstancedMesh(new THREE.ConeGeometry(1.75, 4.4, 7), foliageTopMat, TREE_COUNT);
+foliage1.castShadow = !IS_TOUCH; foliage2.castShadow = !IS_TOUCH;
+
+const dummy = new THREE.Object3D();
+let tIdx = 0;
+for (let i = 0; i < 420 && tIdx < TREE_COUNT; i++) {
+  const tx = (Math.random() - 0.5) * 145, tz = (Math.random() - 0.5) * 145;
+  if (Math.hypot(tx, tz) < 10 || Math.hypot(tx + 22, tz + 18) < 15.5) continue;
+  const ty = terrainHeight(tx, tz), sc = 0.8 + Math.random() * 0.95, rot = Math.random() * Math.PI * 2;
+  dummy.position.set(tx, ty + 1.8 * sc, tz); dummy.scale.setScalar(sc); dummy.rotation.set(0, rot, 0); dummy.updateMatrix(); trunks.setMatrixAt(tIdx, dummy.matrix);
+  dummy.position.set(tx, ty + 4.8 * sc, tz); dummy.updateMatrix(); foliage1.setMatrixAt(tIdx, dummy.matrix);
+  dummy.position.set(tx, ty + 7.4 * sc, tz); dummy.updateMatrix(); foliage2.setMatrixAt(tIdx, dummy.matrix);
+  tIdx++;
+}
+forestEnv.add(trunks, foliage1, foliage2);
+
+const rocks = new THREE.InstancedMesh(new THREE.DodecahedronGeometry(1.1, 0), new THREE.MeshStandardMaterial({ color: 0x4b5563, roughness: 0.9 }), 40);
+for (let i = 0; i < 40; i++) {
+  const rx = (Math.random() - 0.5) * 130, rz = (Math.random() - 0.5) * 130, rs = 0.6 + Math.random() * 1.4;
+  dummy.position.set(rx, terrainHeight(rx, rz) + rs * 0.35, rz); dummy.scale.set(rs * 1.3, rs * 0.7, rs); dummy.rotation.set(Math.random(), Math.random(), Math.random()); dummy.updateMatrix(); rocks.setMatrixAt(i, dummy.matrix);
+}
+forestEnv.add(rocks);
+
+// Ground drop-zone target indicator (crucial for depth perception on phone screens!)
+const dropZoneMat = new THREE.MeshBasicMaterial({ color: 0xc084fc, transparent: true, opacity: 0.48, side: THREE.DoubleSide, depthWrite: false });
+const dropZoneRing = new THREE.Mesh(new THREE.RingGeometry(1.6, 2.05, 36), dropZoneMat);
+dropZoneRing.rotation.x = -Math.PI / 2;
+forestEnv.add(dropZoneRing);
+
+// Rain & Dust particles scaled for mobile GPUs
+const RAIN_COUNT = IS_TOUCH ? 520 : 900;
+const rainPositions = new Float32Array(RAIN_COUNT * 6);
+for (let i = 0; i < RAIN_COUNT; i++) {
+  const rx = (Math.random() - 0.5) * 80, ry = Math.random() * 38, rz = (Math.random() - 0.5) * 80;
+  rainPositions[i * 6] = rx; rainPositions[i * 6 + 1] = ry; rainPositions[i * 6 + 2] = rz;
+  rainPositions[i * 6 + 3] = rx - 0.15; rainPositions[i * 6 + 4] = ry - 1.9; rainPositions[i * 6 + 5] = rz;
+}
+const rainGeo = new THREE.BufferGeometry(); rainGeo.setAttribute('position', new THREE.BufferAttribute(rainPositions, 3));
+const rainLines = new THREE.LineSegments(rainGeo, new THREE.LineBasicMaterial({ color: 0x93c5fd, transparent: true, opacity: 0.55 }));
+rainLines.visible = false; forestEnv.add(rainLines);
+
+const DUST_COUNT = IS_TOUCH ? 320 : 520;
+const dustPos = new Float32Array(DUST_COUNT * 3);
+for (let i = 0; i < DUST_COUNT; i++) {
+  dustPos[i * 3] = (Math.random() - 0.5) * 85; dustPos[i * 3 + 1] = Math.random() * 24; dustPos[i * 3 + 2] = (Math.random() - 0.5) * 85;
+}
+const dustGeo = new THREE.BufferGeometry(); dustGeo.setAttribute('position', new THREE.BufferAttribute(dustPos, 3));
+const dustPoints = new THREE.Points(dustGeo, new THREE.PointsMaterial({ color: 0xd99b52, size: 0.68, transparent: true, opacity: 0.62 }));
+dustPoints.visible = false; forestEnv.add(dustPoints);
+
+const tornadoGrp = new THREE.Group(), funnelRings = [];
+for (let i = 0; i < 16; i++) {
+  const ring = new THREE.Mesh(new THREE.TorusGeometry(1.2 + i * 1.15, 0.55 + i * 0.08, 8, 26), new THREE.MeshBasicMaterial({ color: i % 2 ? 0x64748b : 0x475569, transparent: true, opacity: 0.32 - i * 0.01 }));
+  ring.rotation.x = Math.PI / 2; ring.position.y = i * 2.2; funnelRings.push(ring); tornadoGrp.add(ring);
+}
+tornadoGrp.visible = false; forestEnv.add(tornadoGrp);
+
+const targetGrp = new THREE.Group(); forestEnv.add(targetGrp);
+scene.add(forestEnv);
+
+/* =====================================================================
+   8. APP STATE, MULTI-TOUCH SAFE RAYCASTING & MACRO ZOOM
+   ===================================================================== */
+const state = {
+  lang: 'ar', mode: 'intro',
+  playerName: localStorage.getItem('aegis_player') || '',
+  selectedPartId: null, focusedCornerIdx: 0, hoveredPartId: null,
+  explodeAmount: 0, targetExplode: 0,
+  spinProps: false, propSpeed: 0, wireframe: false, autoRotate: true,
+  macroScaleFactor: 1.75, partTestTimer: 0,
+  vision: 'eo', weather: 'clear', camMode: 'follow',
+  sensitivity: parseFloat(localStorage.getItem('aegis_sens') || '1.0'),
+  stageIdx: 0, score: 0, foundCount: 0, stageStartTime: 0,
+  battery: 100, batteryWarned: false, scanWave: 0,
+  touchPref: localStorage.getItem('aegis_touch') || 'auto' // auto | show | hide
+};
+if (state.touchPref === 'show') document.body.classList.add('force-touch');
+if (state.touchPref === 'hide') document.body.classList.add('hide-touch');
+
+const partCurrentScale = {}, partCurrentPos = {}, partPivot = {};
+drone.root.updateMatrixWorld(true);
+PARTS_DATA.forEach(p => {
+  partCurrentScale[p.id] = 1.0; partCurrentPos[p.id] = drone.partBasePos[p.id].clone();
+  const box = new THREE.Box3().setFromObject(drone.partGroups[p.id]);
+  const ctr = new THREE.Vector3(); box.getCenter(ctr);
+  partPivot[p.id] = ctr.sub(drone.partBasePos[p.id]);
+});
+
+let camLerpActive = false;
+const camGoalPos = new THREE.Vector3(4.1, 2.55, 4.7);
+const camGoalTarget = new THREE.Vector3(0, 0.08, 0);
+
+const raycaster = new THREE.Raycaster();
+const pointerNDC = new THREE.Vector2();
+const activeLabPointers = new Set();
+let pointerDownPos = null, pointerDownTime = 0, pointerDownPart = null, holdTimer = null, holdTriggered = false;
+
+const holdRingEl = document.getElementById('hold-ring');
+const holdProgressCircle = holdRingEl.querySelector('.progress');
+const hoverTipEl = document.getElementById('hover-tooltip');
+const reticleEl = document.getElementById('focus-reticle');
+
+function cancelHold() {
+  if (holdTimer) { clearTimeout(holdTimer); holdTimer = null; }
+  holdRingEl.classList.remove('visible');
+}
+
+function getPartAtClient(cx, cy) {
+  const rect = canvas.getBoundingClientRect();
+  pointerNDC.x = ((cx - rect.left) / rect.width) * 2 - 1;
+  pointerNDC.y = -((cy - rect.top) / rect.height) * 2 + 1;
+  raycaster.setFromCamera(pointerNDC, camera);
+  const hits = raycaster.intersectObjects(drone.hitMeshes, false);
+  if (!hits.length) return null;
+  const top = hits[0];
+  return { id: top.object.userData.partId, point: top.point.clone() };
+}
+
+function selectPart(partId, clickWorldPoint = null) {
+  const meta = PARTS_DATA.find(p => p.id === partId);
+  if (!meta) return;
+  audio.unlock(); audio.beep(780, 0.09, 'triangle', 0.22); vibrate(20);
+  // Close mobile CAD tools drawer so it never overlaps the spec card on phones
+  document.getElementById('lab-controls-panel').classList.remove('mobile-open');
+
+  state.selectedPartId = partId; state.autoRotate = false; controls.autoRotate = false; updateLabToggleUI();
+  state.macroScaleFactor = meta.macroScale || 1.75;
+  document.getElementById('macro-scale-slider').value = Math.round(state.macroScaleFactor * 100);
+  document.getElementById('macro-scale-val').textContent = state.macroScaleFactor.toFixed(2) + 'x';
+
+  const focusCenter = new THREE.Vector3();
+  if (partId === 'propellers' || partId === 'motors') {
+    const corners = [
+      new THREE.Vector3(1.18, partId === 'propellers' ? 0.32 : 0.16, 1.18),
+      new THREE.Vector3(-1.18, partId === 'propellers' ? 0.32 : 0.16, 1.18),
+      new THREE.Vector3(1.18, partId === 'propellers' ? 0.32 : 0.16, -1.18),
+      new THREE.Vector3(-1.18, partId === 'propellers' ? 0.32 : 0.16, -1.18)
+    ];
+    let bestIdx = 0, bd = Infinity;
+    if (clickWorldPoint) corners.forEach((c, idx) => { const d = c.distanceTo(clickWorldPoint); if (d < bd) { bd = d; bestIdx = idx; } });
+    state.focusedCornerIdx = bestIdx; focusCenter.copy(corners[bestIdx]);
+    const outDir = new THREE.Vector3(Math.sign(focusCenter.x), 0.72, Math.sign(focusCenter.z)).normalize();
+    const aspectScale = camera.aspect < 0.85 ? Math.min(1.9, 0.95 / camera.aspect) : 1.0;
+    camGoalTarget.copy(focusCenter).addScaledVector(meta.explodeVec, state.targetExplode);
+    camGoalPos.copy(camGoalTarget).addScaledVector(outDir, (partId === 'propellers' ? 2.25 : 1.65) * aspectScale);
+  } else {
+    const aspectScale = camera.aspect < 0.85 ? Math.min(1.85, 0.92 / camera.aspect) : 1.0;
+    focusCenter.copy(drone.partBasePos[partId]).add(partPivot[partId]);
+    camGoalTarget.copy(focusCenter).addScaledVector(meta.explodeVec, state.targetExplode);
+    camGoalPos.copy(camGoalTarget).addScaledVector(meta.camOffset, aspectScale);
+  }
+  camLerpActive = true;
+
+  PARTS_DATA.forEach(p => {
+    const active = p.id === partId;
+    drone.partHighlightMeshes[p.id].forEach(m => {
+      if (!m.userData.origMat) m.userData.origMat = m.material;
+      if (!active) {
+        if (!m.userData.dimMat) { const dm = m.userData.origMat.clone(); dm.transparent = true; dm.opacity = 0.28; m.userData.dimMat = dm; }
+        m.material = m.userData.dimMat;
+      } else m.material = m.userData.origMat;
+    });
+  });
+
+  renderSpecCard(meta); updatePartChips();
+  reticleEl.style.left = (window.innerWidth / 2) + 'px'; reticleEl.style.top = (window.innerHeight / 2) + 'px';
+  reticleEl.classList.add('visible'); setTimeout(() => reticleEl.classList.remove('visible'), 1050);
+}
+
+function resetLabView(silent = false) {
+  state.selectedPartId = null; state.partTestTimer = 0;
+  PARTS_DATA.forEach(p => { drone.partHighlightMeshes[p.id].forEach(m => { if (m.userData.origMat) m.material = m.userData.origMat; }); });
+  const aScale = camera.aspect < 0.85 ? Math.min(1.85, 0.96 / camera.aspect) : 1.0;
+  camGoalTarget.set(0, 0.08, 0);
+  camGoalPos.set(4.1 * aScale, 2.55 * (1 + (aScale - 1) * 0.55), 4.7 * aScale);
+  camLerpActive = true;
+  document.getElementById('part-spec-card').classList.add('collapsed');
+  updatePartChips();
+  if (!silent) audio.beep(480, 0.07, 'sine', 0.16);
+}
+
+canvas.addEventListener('pointermove', (e) => {
+  if (state.mode !== 'lab') { hoverTipEl.classList.remove('visible'); return; }
+  if (pointerDownPos && Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y) > 10) cancelHold();
+  if (e.pointerType === 'mouse' && !pointerDownPos) {
+    const hit = getPartAtClient(e.clientX, e.clientY);
+    if (hit) {
+      state.hoveredPartId = hit.id;
+      const m = PARTS_DATA.find(p => p.id === hit.id);
+      canvas.style.cursor = 'pointer';
+      hoverTipEl.innerHTML = `${state.lang === 'ar' ? m.ar : m.en}<span class="tip-sub">${state.lang === 'ar' ? 'اضغط للتكبير 🔍' : 'Click to Zoom 🔍'}</span>`;
+      hoverTipEl.style.left = e.clientX + 'px'; hoverTipEl.style.top = e.clientY + 'px';
+      hoverTipEl.classList.add('visible');
+    } else {
+      state.hoveredPartId = null; canvas.style.cursor = 'grab'; hoverTipEl.classList.remove('visible');
+    }
+  }
+});
+
+canvas.addEventListener('pointerdown', (e) => {
+  audio.unlock();
+  if (state.mode !== 'lab') return;
+  activeLabPointers.add(e.pointerId);
+  camLerpActive = false;
+  if (activeLabPointers.size > 1) { cancelHold(); pointerDownPos = null; return; } // Pinch zoom priority!
+
+  pointerDownPos = { x: e.clientX, y: e.clientY };
+  pointerDownTime = performance.now();
+  holdTriggered = false;
+  const hit = getPartAtClient(e.clientX, e.clientY);
+  pointerDownPart = hit;
+
+  if (hit) {
+    holdRingEl.style.left = e.clientX + 'px'; holdRingEl.style.top = e.clientY + 'px';
+    holdProgressCircle.style.strokeDashoffset = '175.9'; holdRingEl.classList.add('visible');
+    const startT = performance.now();
+    const animHold = () => {
+      if (!pointerDownPos || !holdTimer) return;
+      const p = Math.min((performance.now() - startT) / 300, 1);
+      holdProgressCircle.style.strokeDashoffset = String(175.9 * (1 - p));
+      if (p < 1) requestAnimationFrame(animHold);
+    };
+    holdTimer = setTimeout(() => {
+      if (activeLabPointers.size > 1) return;
+      holdTriggered = true; cancelHold(); vibrate(25);
+      selectPart(hit.id, hit.point);
+    }, 300);
+    requestAnimationFrame(animHold);
+  }
+});
+
+canvas.addEventListener('dblclick', (e) => {
+  if (state.mode !== 'lab') return;
+  if (!getPartAtClient(e.clientX, e.clientY) && state.selectedPartId) resetLabView();
+});
+
+const endLabPointer = (e) => {
+  activeLabPointers.delete(e.pointerId);
+  cancelHold();
+  if (state.mode === 'lab' && pointerDownPos && !holdTriggered && activeLabPointers.size === 0) {
+    const dist = Math.hypot(e.clientX - pointerDownPos.x, e.clientY - pointerDownPos.y);
+    const dt = performance.now() - pointerDownTime;
+    if (dist < 12 && dt < 300 && pointerDownPart) selectPart(pointerDownPart.id, pointerDownPart.point);
+  }
+  if (activeLabPointers.size === 0) { pointerDownPos = null; pointerDownPart = null; }
+};
+window.addEventListener('pointerup', endLabPointer);
+window.addEventListener('pointercancel', (e) => { activeLabPointers.delete(e.pointerId); cancelHold(); pointerDownPos = null; });
+
+/* =====================================================================
+   9. RESCUE GAMEPLAY
+   ===================================================================== */
+const droneFlight = { pos: new THREE.Vector3(0, 14, 0), vel: new THREE.Vector3(0, 0, 0), yaw: 0, pitch: 0, roll: 0 };
+let survivors = [], animals = [], dropCrates = [];
+const activeKeys = {};
+const joyMove = { x: 0, y: 0 }, joyAltYaw = { x: 0, y: 0 };
+
+function makeThermalHumanMesh() {
+  const g = new THREE.Group();
+  const bodyMat = new THREE.MeshStandardMaterial({ color: 0x3b82f6, roughness: 0.7 });
+  const headMat = new THREE.MeshStandardMaterial({ color: 0xf1c27d, roughness: 0.65 });
+  const vestMat = new THREE.MeshStandardMaterial({ color: 0xf97316, emissive: 0xc2410c, emissiveIntensity: 0.25 });
+  const legs = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.2, 0.9, 10), bodyMat); legs.position.y = 0.45; g.add(legs);
+  const torso = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.26, 0.85, 10), vestMat); torso.position.y = 1.25; g.add(torso);
+  const head = new THREE.Mesh(new THREE.SphereGeometry(0.24, 14, 12), headMat); head.position.y = 1.88; g.add(head);
+  const armGeo = new THREE.CylinderGeometry(0.08, 0.07, 0.75, 8);
+  const armL = new THREE.Mesh(armGeo, vestMat); armL.position.set(-0.38, 1.55, 0); armL.rotation.z = 2.4; g.add(armL);
+  const armR = new THREE.Mesh(armGeo, vestMat); armR.position.set(0.38, 1.55, 0); armR.rotation.z = -2.4; g.add(armR);
+  const auraMat = new THREE.MeshBasicMaterial({ color: 0xfef08a, transparent: true, opacity: 0.0, depthWrite: false });
+  const aura = new THREE.Mesh(new THREE.SphereGeometry(1.1, 14, 12), auraMat); aura.position.y = 1.2; g.add(aura);
+  const markerMat = new THREE.MeshBasicMaterial({ color: 0x34d399, transparent: true, opacity: 0.22, side: THREE.DoubleSide });
+  const marker = new THREE.Mesh(new THREE.RingGeometry(1.2, 1.55, 24), markerMat); marker.rotation.x = -Math.PI / 2; marker.position.y = 0.08; g.add(marker);
+  g.userData = { bodyMeshes: [legs, torso, head, armL, armR], origMats: [bodyMat, vestMat, headMat, vestMat, vestMat], auraMat, markerMat, saved: false, armL, armR };
+  return g;
+}
+
+function makeAnimalMesh() {
+  const g = new THREE.Group();
+  const furMat = new THREE.MeshStandardMaterial({ color: 0x7c4a26, roughness: 0.9 });
+  const body = new THREE.Mesh(new THREE.BoxGeometry(0.55, 0.45, 1.05), furMat); body.position.y = 0.65; g.add(body);
+  const head = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.3, 0.38), furMat); head.position.set(0, 0.95, 0.58); g.add(head);
+  [[-0.2, 0.35], [0.2, 0.35], [-0.2, -0.35], [0.2, -0.35]].forEach(([lx, lz]) => {
+    const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.05, 0.52, 6), furMat); leg.position.set(lx, 0.26, lz); g.add(leg);
+  });
+  const auraMat = new THREE.MeshBasicMaterial({ color: 0xf97316, transparent: true, opacity: 0.0, depthWrite: false });
+  const aura = new THREE.Mesh(new THREE.SphereGeometry(0.85, 10, 8), auraMat); aura.position.y = 0.7; g.add(aura);
+  g.userData = { bodyMeshes: [body, head], origMat: furMat, auraMat };
+  return g;
+}
+
+const thermalHumanMat = new THREE.MeshBasicMaterial({ color: 0xffffd6 });
+const thermalAnimalMat = new THREE.MeshBasicMaterial({ color: 0xff6b2b });
+const thermalTreeMat = new THREE.MeshBasicMaterial({ color: 0x164e63 });
+const thermalGroundMat = new THREE.MeshBasicMaterial({ color: 0x0e0a2a });
+
+function loadStage(idx) {
+  state.stageIdx = Math.max(0, Math.min(STAGES.length - 1, idx));
+  const st = STAGES[state.stageIdx];
+  state.foundCount = 0; state.battery = 100; state.batteryWarned = false;
+  state.stageStartTime = performance.now();
+  droneFlight.pos.set(0, 16, 10); droneFlight.vel.set(0, 0, 0); droneFlight.yaw = 0;
+  while (targetGrp.children.length) targetGrp.remove(targetGrp.children[0]);
+  survivors = []; animals = []; dropCrates = [];
+
+  for (let i = 0; i < st.survivors; i++) {
+    const ang = (i / st.survivors) * Math.PI * 2 + Math.random() * 0.6, rad = 22 + Math.random() * 28;
+    const sx = Math.cos(ang) * rad, sz = Math.sin(ang) * rad, h = makeThermalHumanMesh();
+    h.position.set(sx, terrainHeight(sx, sz), sz); targetGrp.add(h); survivors.push(h);
+  }
+  for (let i = 0; i < st.animals; i++) {
+    const ang = Math.random() * Math.PI * 2, rad = 16 + Math.random() * 38;
+    const ax = Math.cos(ang) * rad, az = Math.sin(ang) * rad, a = makeAnimalMesh();
+    a.position.set(ax, terrainHeight(ax, az), az); a.rotation.y = Math.random() * Math.PI * 2;
+    a.userData.vx = (Math.random() - 0.5) * 2; a.userData.vz = (Math.random() - 0.5) * 2;
+    targetGrp.add(a); animals.push(a);
+  }
+  setWeather(st.weather); applyVisionMaterials(); updateHud();
+  showToast(state.lang === 'ar' ? `المهمة ${st.id}: ${st.nameAr} — أنقذ ${st.survivors} مفقودين` : `Stage ${st.id}: ${st.nameEn} — Rescue ${st.survivors} hikers`);
+}
+
+function setWeather(w) {
+  state.weather = w;
+  rainLines.visible = (w === 'rain' || w === 'tornado');
+  dustPoints.visible = (w === 'dust' || w === 'tornado');
+  tornadoGrp.visible = (w === 'tornado');
+  if (state.mode === 'game') {
+    if (w === 'clear') { scene.background = new THREE.Color(0x130b2c); scene.fog = new THREE.FogExp2(0x181038, 0.009); keyLight.intensity = 2.6; }
+    else if (w === 'rain') { scene.background = new THREE.Color(0x0b1526); scene.fog = new THREE.FogExp2(0x0f1c30, 0.015); keyLight.intensity = 1.6; }
+    else if (w === 'dust') { scene.background = new THREE.Color(0x3a2414); scene.fog = new THREE.FogExp2(0x52331b, 0.022); keyLight.intensity = 1.9; }
+    else if (w === 'tornado') { scene.background = new THREE.Color(0x070a14); scene.fog = new THREE.FogExp2(0x101726, 0.021); keyLight.intensity = 1.25; }
+  }
+  document.getElementById('t-weather-btn').textContent = WEATHER_LABELS[w][state.lang];
+}
+
+function applyVisionMaterials() {
+  const fx = document.getElementById('fx-overlay'), gr = document.getElementById('fx-grain');
+  fx.className = ''; gr.classList.remove('active');
+  const isFlir = state.vision === 'flir', isNvg = state.vision === 'nvg';
+  if (isNvg) { fx.className = 'fx-nvg'; gr.classList.add('active'); }
+  if (isFlir) { fx.className = 'fx-flir'; gr.classList.add('active'); }
+  if (state.mode === 'game') {
+    forestGround.material = isFlir ? thermalGroundMat : forestGroundMat;
+    foliage1.material = isFlir ? thermalTreeMat : foliageMat;
+    foliage2.material = isFlir ? thermalTreeMat : foliageTopMat;
+    if (isFlir) { scene.background = new THREE.Color(0x07031f); scene.fog.color.set(0x090426); }
+    else if (isNvg) { scene.background = new THREE.Color(0x02170a); scene.fog.color.set(0x042410); }
+    else setWeather(state.weather);
+  }
+  survivors.forEach(h => {
+    h.userData.bodyMeshes.forEach((m, i) => { m.material = isFlir ? thermalHumanMat : h.userData.origMats[i]; });
+    h.userData.auraMat.opacity = isFlir ? (h.userData.saved ? 0.14 : 0.42) : 0;
+    h.userData.markerMat.opacity = h.userData.saved ? 0.65 : (isFlir || isNvg ? 0.45 : 0.22);
+  });
+  animals.forEach(a => {
+    a.userData.bodyMeshes.forEach(m => { m.material = isFlir ? thermalAnimalMat : a.userData.origMat; });
+    a.userData.auraMat.opacity = isFlir ? 0.32 : 0;
+  });
+  ['eo', 'nvg', 'flir'].forEach(v => document.getElementById('btn-vis-' + v).classList.toggle('active', state.vision === v));
+}
+
+function findNearestSurvivor() {
+  let nearest = null, bestD = Infinity;
+  survivors.forEach(s => {
+    if (s.userData.saved) return;
+    const d = Math.hypot(s.position.x - droneFlight.pos.x, s.position.z - droneFlight.pos.z);
+    if (d < bestD) { bestD = d; nearest = s; }
+  });
+  return { nearest, dist: bestD };
+}
+
+function triggerScan() {
+  audio.unlock(); audio.beep(1080, 0.22, 'sine', 0.24); vibrate(25);
+  state.scanWave = 1.0;
+  const { nearest, dist } = findNearestSurvivor();
+  if (nearest) {
+    const dx = nearest.position.x - droneFlight.pos.x, dz = nearest.position.z - droneFlight.pos.z;
+    const brg = Math.round(((Math.atan2(dx, -dz) * 180) / Math.PI + 360) % 360);
+    showToast(state.lang === 'ar' ? `📡 أقرب مفقود على بعد ${Math.round(dist)}م (${brg}°)` : `📡 Nearest hiker: ${Math.round(dist)}m @ ${brg}°`);
+  }
+}
+
+function triggerDrop() {
+  audio.unlock(); vibrate(18);
+  const crate = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.5, 0.65), new THREE.MeshStandardMaterial({ color: 0x34d399, emissive: 0x10b981, emissiveIntensity: 0.6 }));
+  crate.position.copy(droneFlight.pos).add(new THREE.Vector3(0, -0.8, 0));
+  targetGrp.add(crate); dropCrates.push({ mesh: crate, vy: -2.0, done: false });
+  audio.beep(520, 0.14, 'triangle', 0.22);
+
+  let hitHuman = null, bestH = 11.5;
+  survivors.forEach(s => {
+    if (s.userData.saved) return;
+    const d = Math.hypot(s.position.x - droneFlight.pos.x, s.position.z - droneFlight.pos.z);
+    if (d < bestH) { bestH = d; hitHuman = s; }
+  });
+  let hitAnimal = false;
+  animals.forEach(a => { if (Math.hypot(a.position.x - droneFlight.pos.x, a.position.z - droneFlight.pos.z) < 6.5) hitAnimal = true; });
+
+  if (hitHuman) {
+    hitHuman.userData.saved = true; hitHuman.userData.markerMat.color.setHex(0x22d3ee); hitHuman.userData.markerMat.opacity = 0.8;
+    state.foundCount++; state.score += Math.round(250 + state.battery * 2);
+    vibrate([30, 40, 60]);
+    audio.beep(880, 0.18, 'sine', 0.3); setTimeout(() => audio.beep(1180, 0.22, 'sine', 0.26), 110);
+    showToast(state.lang === 'ar' ? `✅ تم إيصال الإمدادات! (${state.foundCount}/${survivors.length})` : `✅ Rescue kit delivered! (${state.foundCount}/${survivors.length})`);
+    if (state.foundCount >= survivors.length) completeStage();
+  } else if (hitAnimal) {
+    audio.beep(220, 0.25, 'sawtooth', 0.2);
+    showToast(state.lang === 'ar' ? '🦌 تنبيه: هذا حيوان برّي — استخدم FLIR لتمييز البشر!' : '🦌 False drop: wildlife detected — check thermal silhouette!');
+  } else {
+    showToast(state.lang === 'ar' ? '💧 تم إسقاط الحزمة — اقترب أكثر من الحلقة الخضراء' : '💧 Pack dropped — move closer to survivor marker');
+  }
+  updateHud();
+}
+
+function completeStage() {
+  const elapsed = (performance.now() - state.stageStartTime) / 1000;
+  state.score += Math.max(0, Math.round(300 - elapsed * 2));
+  saveScore(state.playerName || (state.lang === 'ar' ? 'زائر AESS' : 'AESS Pilot'), state.stageIdx + 1, state.score, elapsed);
+  const modal = document.getElementById('stage-modal'), isLast = state.stageIdx >= STAGES.length - 1;
+  document.getElementById('stage-modal-title').textContent = state.lang === 'ar' ? (isLast ? '🏆 بطل الإنقاذ! أكملت جميع المراحل' : '✅ اكتملت المرحلة بنجاح!') : (isLast ? '🏆 All Rescue Stages Complete!' : '✅ Stage Cleared!');
+  document.getElementById('stage-modal-desc').textContent = state.lang === 'ar' ? `الزمن: ${formatTime(elapsed)} • النقاط الإجمالية: ${state.score}` : `Time: ${formatTime(elapsed)} • Total Score: ${state.score}`;
+  document.getElementById('btn-next-stage').textContent = state.lang === 'ar' ? (isLast ? 'إعادة التحدي ↺' : 'المرحلة التالية ➔') : (isLast ? 'Play Again ↺' : 'Next Stage ➔');
+  modal.classList.remove('hidden');
+}
+
+/* =====================================================================
+   10. LEADERBOARD
+   ===================================================================== */
+const LB_KEY = 'aegis_sar_lb_v4';
+function getLB() {
+  try { const raw = localStorage.getItem(LB_KEY); if (raw) return JSON.parse(raw); } catch {}
+  return [
+    { name: 'Ammar • AESS', stage: 4, score: 2420, time: 74 },
+    { name: 'Dana • IEEE', stage: 3, score: 1680, time: 92 },
+    { name: 'Omar • Robotics', stage: 2, score: 1120, time: 65 }
+  ];
+}
+function saveScore(name, stage, score, time) {
+  const list = getLB(); list.push({ name, stage, score, time: Math.round(time), me: true });
+  list.sort((a, b) => b.score - a.score || a.time - b.time);
+  localStorage.setItem(LB_KEY, JSON.stringify(list.slice(0, 12)));
+}
+const escapeHtml = (s) => String(s).replace(/[&<>"']/g, m => ({ '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;' }[m]));
+const formatTime = (sec) => { const s = Math.max(0, Math.floor(sec)); return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
+function renderLB() {
+  document.getElementById('lb-body').innerHTML = getLB().map((r, i) => `
+    <tr class="${r.me ? 'me' : ''}">
+      <td>${i === 0 ? '🥇' : i === 1 ? '🥈' : i === 2 ? '🥉' : i + 1}</td>
+      <td>${escapeHtml(r.name)}</td>
+      <td>${r.stage}/4</td>
+      <td style="font-family:var(--font-mono);color:var(--purple-3);">${r.score}</td>
+      <td style="font-family:var(--font-mono);">${formatTime(r.time)}</td>
+    </tr>`).join('');
+}
+
+/* =====================================================================
+   11. UI BINDINGS, LANGUAGE, RESIZE & FULLSCREEN
+   ===================================================================== */
+function renderPartChips() {
+  const strip = document.getElementById('parts-strip');
+  strip.innerHTML = PARTS_DATA.map(p => `<button class="part-chip ${state.selectedPartId === p.id ? 'active' : ''}" data-id="${p.id}"><span class="num">${p.num}</span><span>${state.lang === 'ar' ? p.ar : p.en}</span></button>`).join('');
+  strip.querySelectorAll('.part-chip').forEach(btn => btn.addEventListener('click', () => selectPart(btn.dataset.id)));
+}
+function updatePartChips() { document.querySelectorAll('.part-chip').forEach(btn => btn.classList.toggle('active', btn.dataset.id === state.selectedPartId)); }
+function renderSpecCard(meta) {
+  document.getElementById('part-spec-card').classList.remove('collapsed');
+  document.getElementById('spec-badge').textContent = `PART ${meta.num} • MACRO ZOOM`;
+  document.getElementById('spec-name').textContent = state.lang === 'ar' ? meta.ar : meta.en;
+  document.getElementById('spec-en').textContent = state.lang === 'ar' ? meta.en : meta.ar;
+  document.getElementById('spec-desc').textContent = state.lang === 'ar' ? meta.descAr : meta.descEn;
+  document.getElementById('spec-metrics').innerHTML = meta.metrics.map(([k, v]) => `<div class="metric-cell"><span>${k}</span><strong>${v}</strong></div>`).join('');
+  document.getElementById('t-part-test').textContent = state.lang === 'ar' ? meta.testLabelAr : meta.testLabelEn;
+}
+function updateLabToggleUI() {
+  document.getElementById('btn-spin-props').classList.toggle('active', state.spinProps);
+  document.getElementById('btn-wireframe').classList.toggle('active', state.wireframe);
+  document.getElementById('btn-auto-rot').classList.toggle('active', state.autoRotate);
+  document.getElementById('btn-explode-toggle').classList.toggle('active', state.targetExplode > 0.05);
+}
+
+function applyLanguage() {
+  const t = I18N[state.lang];
+  document.documentElement.lang = state.lang; document.documentElement.dir = state.lang === 'ar' ? 'rtl' : 'ltr';
+  document.getElementById('btn-lang').textContent = state.lang === 'ar' ? 'EN' : 'AR';
+  document.getElementById('t-brand-title').textContent = t.brandTitle;
+  document.getElementById('t-brand-sub').textContent = t.brandSub;
+  document.getElementById('t-nav-lab').textContent = t.navLab;
+  document.getElementById('t-nav-game').textContent = t.navGame;
+  document.getElementById('t-nav-lb').textContent = t.navLb;
+  document.getElementById('t-eyebrow').textContent = t.eyebrow;
+  document.getElementById('t-intro-title').textContent = t.introTitle;
+  document.getElementById('t-intro-sub').textContent = t.introSub;
+  document.getElementById('t-good-title').textContent = t.goodTitle;
+  document.getElementById('t-good-desc').textContent = t.goodDesc;
+  document.getElementById('t-bad-title').textContent = t.badTitle;
+  document.getElementById('t-bad-desc').textContent = t.badDesc;
+  document.getElementById('player-name').placeholder = t.namePlaceholder;
+  document.getElementById('t-cta-lab').textContent = t.ctaLab;
+  document.getElementById('t-cta-game').textContent = t.ctaGame;
+  document.getElementById('t-foot-tip').textContent = t.footTip;
+  document.getElementById('t-lab-hint').textContent = t.labHint;
+  document.getElementById('t-lab-panel-title').textContent = t.labPanelTitle;
+  document.getElementById('t-explode-lbl').textContent = t.explodeLbl;
+  document.getElementById('t-spin-lbl').textContent = t.spinLbl;
+  document.getElementById('t-exp-lbl').textContent = t.expLbl;
+  document.getElementById('t-wire-lbl').textContent = t.wireLbl;
+  document.getElementById('t-auto-lbl').textContent = t.autoLbl;
+  document.getElementById('t-reset-view').textContent = t.resetView;
+  document.getElementById('t-macro-scale-lbl').textContent = t.macroScaleLbl;
+  document.getElementById('t-mob-tools').textContent = t.mobTools;
+  document.getElementById('t-tel-stage').textContent = t.telStage;
+  document.getElementById('t-tel-found').textContent = t.telFound;
+  document.getElementById('t-touch-btn').textContent = t.touchLbl;
+  document.getElementById('t-pad-scan').textContent = t.padScan;
+  document.getElementById('t-pad-drop').textContent = t.padDrop;
+  document.getElementById('t-pad-vis').textContent = t.padVis;
+  document.getElementById('t-pad-rst').textContent = t.padRst;
+  document.getElementById('t-lb-title').textContent = t.lbTitle;
+  document.getElementById('t-lb-sub').textContent = t.lbSub;
+  document.getElementById('t-lb-name').textContent = t.lbName;
+  document.getElementById('t-lb-stage').textContent = t.lbStage;
+  document.getElementById('t-lb-score').textContent = t.lbScore;
+  document.getElementById('t-lb-time').textContent = t.lbTime;
+  document.getElementById('t-lb-clear').textContent = t.lbClear;
+  document.getElementById('t-lb-close').textContent = t.lbClose;
+  document.getElementById('btn-back-lab').textContent = t.backLab;
+  document.getElementById('t-keys-hint').innerHTML = t.keysHint;
+  document.getElementById('t-weather-btn').textContent = WEATHER_LABELS[state.weather][state.lang];
+  document.getElementById('t-cam-btn').textContent = state.camMode === 'follow' ? t.camFollow : t.camTop;
+  renderPartChips();
+  if (state.selectedPartId) { const meta = PARTS_DATA.find(p => p.id === state.selectedPartId); if (meta) renderSpecCard(meta); }
+}
+
+function setMode(mode) {
+  state.mode = mode;
+  // Close any open overlays/drawers cleanly
+  document.getElementById('stage-modal').classList.add('hidden');
+  document.getElementById('lb-modal').classList.add('hidden');
+  document.getElementById('lab-controls-panel').classList.remove('mobile-open');
+  document.getElementById('intro-screen').classList.toggle('hidden', mode !== 'intro');
+  document.getElementById('lab-ui').classList.toggle('hidden', mode !== 'lab');
+  document.getElementById('game-ui').classList.toggle('hidden', mode !== 'game');
+  document.getElementById('btn-mode-lab').classList.toggle('active', mode === 'lab');
+  document.getElementById('btn-mode-game').classList.toggle('active', mode === 'game');
+
+  if (mode === 'game') {
+    labEnv.visible = false; forestEnv.visible = true; controls.enabled = false;
+    drone.root.scale.setScalar(1); resetLabView(true);
+    state.targetExplode = 0; state.explodeAmount = 0;
+    PARTS_DATA.forEach(p => { drone.partGroups[p.id].position.copy(drone.partBasePos[p.id]); drone.partGroups[p.id].scale.setScalar(1); });
+    drone.propRotors.forEach(r => r.scale.setScalar(1)); drone.motorGroups.forEach(m => m.scale.setScalar(1));
+    state.spinProps = true; state.score = 0; loadStage(0);
+  } else {
+    labEnv.visible = true; forestEnv.visible = false;
+    state.vision = 'eo'; applyVisionMaterials();
+    scene.background = new THREE.Color(0x060312); scene.fog = new THREE.FogExp2(0x090418, 0.018); keyLight.intensity = 2.75;
+    drone.root.position.set(0, 0, 0); drone.root.rotation.set(0, 0, 0); drone.scanRingMat.opacity = 0;
+    controls.enabled = true; controls.autoRotate = (mode === 'intro') ? true : state.autoRotate;
+    if (mode === 'intro') { resetLabView(true); state.targetExplode = 0; }
+  }
+}
+
+let toastTimer = null;
+function showToast(msg) {
+  const el = document.getElementById('mission-toast');
+  el.textContent = msg; el.classList.add('show');
+  clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), 2700);
+}
+function updateHud() {
+  const st = STAGES[state.stageIdx];
+  document.getElementById('hud-stage').textContent = `${state.stageIdx + 1}/${STAGES.length}`;
+  document.getElementById('hud-found').textContent = `${state.foundCount}/${st.survivors}`;
+  document.getElementById('hud-wind').textContent = `${(st.windBase + Math.sin(performance.now() * 0.002) * 1.4).toFixed(1)}m/s`;
+  const bEl = document.getElementById('hud-bat');
+  bEl.textContent = `${Math.round(state.battery)}%`;
+  bEl.className = state.battery > 40 ? 'ok' : state.battery > 20 ? 'warn' : 'danger';
+}
+
+document.getElementById('explode-slider').addEventListener('input', (e) => {
+  const v = parseInt(e.target.value, 10); state.targetExplode = v / 100;
+  document.getElementById('explode-val').textContent = v + '%'; updateLabToggleUI();
+});
+document.getElementById('macro-scale-slider').addEventListener('input', (e) => {
+  const v = parseInt(e.target.value, 10) / 100; state.macroScaleFactor = v;
+  document.getElementById('macro-scale-val').textContent = v.toFixed(2) + 'x';
+});
+document.getElementById('player-name').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') { e.preventDefault(); e.target.blur(); window.__AEGIS.startFromIntro('lab'); }
+});
+
+window.addEventListener('keydown', (e) => {
+  activeKeys[e.code] = true;
+  if (e.code === 'Escape') {
+    document.getElementById('lb-modal').classList.add('hidden');
+    if (state.mode === 'lab' && state.selectedPartId) resetLabView();
+  }
+  if (state.mode !== 'game') return;
+  if (e.code === 'KeyV') window.__AEGIS.cycleVision();
+  if (e.code === 'KeyF') triggerScan();
+  if (e.code === 'KeyR') triggerDrop();
+  if (e.code === 'KeyM') window.__AEGIS.cycleWeather();
+  if (e.code === 'KeyC') window.__AEGIS.toggleCameraMode();
+});
+window.addEventListener('keyup', (e) => { activeKeys[e.code] = false; });
+
+function setupJoystick(zoneId, knobId, outObj) {
+  const zone = document.getElementById(zoneId), knob = document.getElementById(knobId);
+  let activeId = null;
+  const update = (cx, cy) => {
+    const rect = zone.getBoundingClientRect(), centerX = rect.left + rect.width / 2, centerY = rect.top + rect.height / 2;
+    const maxR = rect.width * 0.36;
+    let dx = cx - centerX, dy = cy - centerY;
+    const d = Math.hypot(dx, dy);
+    if (d > maxR) { dx = (dx / d) * maxR; dy = (dy / d) * maxR; }
+    knob.style.transform = `translate(calc(-50% + ${dx}px), calc(-50% + ${dy}px))`;
+    const nx = dx / maxR, ny = dy / maxR;
+    // Soft deadzone so resting thumb stays steady
+    outObj.x = Math.abs(nx) < 0.08 ? 0 : nx;
+    outObj.y = Math.abs(ny) < 0.08 ? 0 : ny;
+  };
+  zone.addEventListener('pointerdown', (e) => {
+    e.stopPropagation(); audio.unlock(); activeId = e.pointerId; zone.classList.add('active');
+    try { zone.setPointerCapture(activeId); } catch {}
+    update(e.clientX, e.clientY);
+  });
+  zone.addEventListener('pointermove', (e) => { if (e.pointerId === activeId) update(e.clientX, e.clientY); });
+  const release = (e) => {
+    if (e.pointerId !== activeId) return;
+    activeId = null; zone.classList.remove('active'); outObj.x = 0; outObj.y = 0;
+    knob.style.transform = 'translate(-50%, -50%)';
+  };
+  zone.addEventListener('pointerup', release); zone.addEventListener('pointercancel', release);
+}
+setupJoystick('joy-left', 'joy-left-knob', joyMove);
+setupJoystick('joy-right', 'joy-right-knob', joyAltYaw);
+
+// Hide Fullscreen button gracefully if browser lacks support (e.g., iPhone Safari)
+if (!document.documentElement.requestFullscreen && !document.documentElement.webkitRequestFullscreen) {
+  document.getElementById('btn-fs').style.display = 'none';
+}
+
+window.__AEGIS = {
+  setMode,
+  showIntro: () => setMode('intro'),
+  startFromIntro: (target) => {
+    const val = document.getElementById('player-name').value.trim();
+    if (val) { state.playerName = val; localStorage.setItem('aegis_player', val); }
+    audio.unlock(); audio.beep(660, 0.1, 'triangle', 0.25); vibrate(18);
+    setMode(target);
+  },
+  toggleLang: () => { state.lang = state.lang === 'ar' ? 'en' : 'ar'; applyLanguage(); },
+  toggleAudio: () => {
+    audio.unlock(); audio.setEnabled(!audio.enabled);
+    document.getElementById('btn-audio').textContent = audio.enabled ? '🔊' : '🔇';
+  },
+  toggleQuality: () => {
+    qualityMode = qualityMode === 'eco' ? 'hd' : 'eco';
+    localStorage.setItem('aegis_quality', qualityMode);
+    applyQualityProfile();
+    showToast(qualityMode === 'eco' ? (state.lang === 'ar' ? '⚡ وضع الأداء العالي للبطارية' : '⚡ Eco FPS mode') : (state.lang === 'ar' ? '✨ جودة HD مفعّلة' : '✨ HD mode enabled'));
+  },
+  toggleFullscreen: () => {
+    const doc = document, el = document.documentElement;
+    if (!doc.fullscreenElement && !doc.webkitFullscreenElement) {
+      if (el.requestFullscreen) el.requestFullscreen().catch(() => {});
+      else if (el.webkitRequestFullscreen) el.webkitRequestFullscreen();
+    } else {
+      if (doc.exitFullscreen) doc.exitFullscreen().catch(() => {});
+      else if (doc.webkitExitFullscreen) doc.webkitExitFullscreen();
+    }
+  },
+  toggleMobileTools: () => {
+    const panel = document.getElementById('lab-controls-panel');
+    const willOpen = !panel.classList.contains('mobile-open');
+    panel.classList.toggle('mobile-open', willOpen);
+    if (willOpen) document.getElementById('part-spec-card').classList.add('collapsed');
+  },
+  toggleTouchControls: () => {
+    const isHidden = document.body.classList.contains('hide-touch');
+    const isForced = document.body.classList.contains('force-touch');
+    document.body.classList.remove('hide-touch', 'force-touch');
+    if (isForced) { document.body.classList.add('hide-touch'); state.touchPref = 'hide'; }
+    else if (isHidden) { state.touchPref = 'auto'; }
+    else { document.body.classList.add('force-touch'); state.touchPref = 'show'; }
+    localStorage.setItem('aegis_touch', state.touchPref);
+  },
+  toggleSpin: () => { state.spinProps = !state.spinProps; updateLabToggleUI(); audio.beep(state.spinProps ? 720 : 380, 0.08); },
+  toggleExplode: () => {
+    state.targetExplode = state.targetExplode > 0.2 ? 0 : 1;
+    document.getElementById('explode-slider').value = Math.round(state.targetExplode * 100);
+    document.getElementById('explode-val').textContent = Math.round(state.targetExplode * 100) + '%';
+    updateLabToggleUI(); audio.beep(560, 0.08);
+  },
+  toggleWireframe: () => {
+    state.wireframe = !state.wireframe;
+    [matCarbon, matCarbonBlade, matAlu, matPurpleAnod, matCanopy, matDarkMetal, matCopper].forEach(m => { m.wireframe = state.wireframe; });
+    PARTS_DATA.forEach(p => drone.partHighlightMeshes[p.id].forEach(mesh => {
+      if (mesh.userData.origMat) mesh.userData.origMat.wireframe = state.wireframe;
+      if (mesh.userData.dimMat) mesh.userData.dimMat.wireframe = state.wireframe;
+    }));
+    updateLabToggleUI();
+  },
+  toggleAutoRotate: () => { state.autoRotate = !state.autoRotate; controls.autoRotate = state.autoRotate; updateLabToggleUI(); },
+  resetLabView,
+  cyclePart: (dir) => {
+    const cur = PARTS_DATA.findIndex(p => p.id === state.selectedPartId);
+    selectPart(PARTS_DATA[(cur + dir + PARTS_DATA.length) % PARTS_DATA.length].id);
+  },
+  runPartTest: () => {
+    state.partTestTimer = 2.6; vibrate(20);
+    if (state.selectedPartId === 'propellers' || state.selectedPartId === 'motors') { state.spinProps = true; updateLabToggleUI(); }
+    audio.beep(920, 0.14, 'triangle', 0.22);
+  },
+  setVision: (v) => { state.vision = v; applyVisionMaterials(); audio.beep(600, 0.06); vibrate(12); },
+  cycleVision: () => {
+    const arr = ['eo', 'nvg', 'flir']; state.vision = arr[(arr.indexOf(state.vision) + 1) % arr.length];
+    applyVisionMaterials(); vibrate(12);
+  },
+  cycleWeather: () => { const arr = ['clear', 'rain', 'dust', 'tornado']; setWeather(arr[(arr.indexOf(state.weather) + 1) % arr.length]); },
+  toggleCameraMode: () => {
+    state.camMode = state.camMode === 'follow' ? 'top' : 'follow';
+    document.getElementById('t-cam-btn').textContent = state.camMode === 'follow' ? I18N[state.lang].camFollow : I18N[state.lang].camTop;
+  },
+  toggleSens: () => {
+    const steps = [0.7, 1.0, 1.35, 1.75];
+    state.sensitivity = steps[(steps.indexOf(state.sensitivity) + 1) % steps.length] || 1.0;
+    localStorage.setItem('aegis_sens', String(state.sensitivity));
+    document.getElementById('hud-sens').textContent = state.sensitivity.toFixed(1) + 'x';
+  },
+  triggerScan, triggerDrop,
+  resetDronePos: () => { droneFlight.pos.set(0, 16, 10); droneFlight.vel.set(0, 0, 0); vibrate(15); },
+  nextStage: () => {
+    document.getElementById('stage-modal').classList.add('hidden');
+    if (state.stageIdx >= STAGES.length - 1) { state.score = 0; loadStage(0); } else loadStage(state.stageIdx + 1);
+  },
+  openLeaderboard: () => { renderLB(); document.getElementById('lb-modal').classList.remove('hidden'); },
+  closeLeaderboard: () => document.getElementById('lb-modal').classList.add('hidden'),
+  clearLeaderboard: () => { localStorage.removeItem(LB_KEY); renderLB(); }
+};
+
+function resizeViewport() {
+  const w = Math.max(1, window.visualViewport ? window.visualViewport.width : window.innerWidth);
+  const h = Math.max(1, window.visualViewport ? window.visualViewport.height : window.innerHeight);
+  camera.aspect = w / h;
+  camera.updateProjectionMatrix();
+  renderer.setSize(w, h);
+}
+window.addEventListener('resize', resizeViewport);
+window.addEventListener('orientationchange', () => setTimeout(resizeViewport, 160));
+if (window.visualViewport) window.visualViewport.addEventListener('resize', resizeViewport);
+
+document.getElementById('player-name').value = state.playerName;
+document.getElementById('hud-sens').textContent = state.sensitivity.toFixed(1) + 'x';
+applyLanguage(); updateLabToggleUI();
+
+/* =====================================================================
+   12. MAIN RENDER & PHYSICS LOOP
+   ===================================================================== */
+let lastTime = performance.now(), elapsedTotal = 0;
+const desiredCamPos = new THREE.Vector3(), desiredLook = new THREE.Vector3();
+const wrapCoord = (val, center, halfSpan) => {
+  const d = val - center;
+  if (d > halfSpan) return val - halfSpan * 2;
+  if (d < -halfSpan) return val + halfSpan * 2;
+  return val;
+};
+
+function animate(now) {
+  requestAnimationFrame(animate);
+  const dt = Math.min((now - lastTime) / 1000, 0.05);
+  lastTime = now; elapsedTotal += dt;
+
+  if (state.partTestTimer > 0) state.partTestTimer = Math.max(0, state.partTestTimer - dt);
+
+  const ledPulse = 1.6 + Math.sin(elapsedTotal * (state.partTestTimer > 0 ? 16 : 4.2)) * 1.1;
+  drone.ledMaterials.forEach(m => { m.emissiveIntensity = ledPulse; });
+  if (drone.gpsRingMat) drone.gpsRingMat.emissiveIntensity = (state.selectedPartId === 'gps' && state.partTestTimer > 0) ? 4.2 : 1.5 + Math.sin(elapsedTotal * 3) * 0.4;
+  drone.batLedMats.forEach((m, i) => {
+    const pct = state.mode === 'game' ? state.battery : 100, on = pct > i * 20;
+    m.emissiveIntensity = on ? 1.8 : 0.05;
+    m.color.setHex(on ? (pct > 30 ? 0x34d399 : 0xfb7185) : 0x1e293b);
+  });
+
+  const targetPropSpeed = (state.spinProps || state.mode === 'game') ? 28 : 0;
+  state.propSpeed += (targetPropSpeed - state.propSpeed) * Math.min(dt * 4.5, 1);
+  drone.propRotors.forEach(r => {
+    r.rotation.y += r.userData.dir * state.propSpeed * dt;
+    r.userData.blurMat.opacity = Math.min(state.propSpeed / 26, 0.58) * (state.selectedPartId === 'propellers' && !state.spinProps ? 0 : 1);
+  });
+  drone.motorBells.forEach((b, i) => { b.rotation.y += (i % 2 ? -1 : 1) * state.propSpeed * dt; });
+
+  if (drone.gimbalHead) {
+    if (state.selectedPartId === 'gimbal' && state.partTestTimer > 0) {
+      drone.gimbalHead.rotation.y = Math.sin(elapsedTotal * 5) * 0.55;
+      drone.gimbalHead.rotation.x = Math.sin(elapsedTotal * 3.5) * 0.3;
+    } else if (state.mode === 'game') {
+      drone.gimbalHead.rotation.x = 0.38 - droneFlight.pitch * 0.6;
+      drone.gimbalHead.rotation.y = -droneFlight.roll * 0.5;
+    } else {
+      drone.gimbalHead.rotation.y += (0 - drone.gimbalHead.rotation.y) * Math.min(dt * 5, 1);
+      drone.gimbalHead.rotation.x += (0 - drone.gimbalHead.rotation.x) * Math.min(dt * 5, 1);
+    }
+  }
+
+  if (state.mode === 'intro' || state.mode === 'lab') {
+    drone.root.position.y = Math.sin(elapsedTotal * 1.45) * (state.selectedPartId ? 0.025 : 0.065);
+    haloRing.rotation.z = elapsedTotal * 0.16; innerHalo.rotation.z = -elapsedTotal * 0.28; labMotes.rotation.y = elapsedTotal * 0.03;
+
+    state.explodeAmount += (state.targetExplode - state.explodeAmount) * Math.min(dt * 7, 1);
+    const lerpK = Math.min(dt * 7.5, 1);
+    PARTS_DATA.forEach(p => {
+      const grp = drone.partGroups[p.id];
+      const targetP = drone.partBasePos[p.id].clone().addScaledVector(p.explodeVec, state.explodeAmount);
+      const isSel = state.selectedPartId === p.id;
+      if (p.id === 'propellers') {
+        grp.scale.setScalar(1.0); partCurrentPos[p.id].lerp(targetP, lerpK); grp.position.copy(partCurrentPos[p.id]);
+        drone.propRotors.forEach((r, idx) => { const s = (isSel && idx === state.focusedCornerIdx) ? state.macroScaleFactor : 1.0; r.scale.lerp(new THREE.Vector3(s, s, s), lerpK); });
+      } else if (p.id === 'motors') {
+        grp.scale.setScalar(1.0); partCurrentPos[p.id].lerp(targetP, lerpK); grp.position.copy(partCurrentPos[p.id]);
+        drone.motorGroups.forEach((mg, idx) => { const s = (isSel && idx === state.focusedCornerIdx) ? state.macroScaleFactor : 1.0; mg.scale.lerp(new THREE.Vector3(s, s, s), lerpK); });
+      } else {
+        const targetS = isSel ? state.macroScaleFactor : 1.0;
+        partCurrentScale[p.id] += (targetS - partCurrentScale[p.id]) * lerpK;
+        const curS = partCurrentScale[p.id];
+        const compensated = targetP.clone().addScaledVector(partPivot[p.id], -(curS - 1));
+        if (isSel && p.id !== 'frame') compensated.y += 0.08;
+        partCurrentPos[p.id].lerp(compensated, lerpK); grp.position.copy(partCurrentPos[p.id]); grp.scale.setScalar(curS);
+      }
+    });
+    if (state.hoveredPartId && !state.selectedPartId && state.hoveredPartId !== 'frame') {
+      drone.partGroups[state.hoveredPartId].position.y += 0.025;
+    }
+    if (camLerpActive) {
+      camera.position.lerp(camGoalPos, Math.min(dt * 5.2, 1));
+      controls.target.lerp(camGoalTarget, Math.min(dt * 5.6, 1));
+      if (camera.position.distanceTo(camGoalPos) < 0.04 && controls.target.distanceTo(camGoalTarget) < 0.03) camLerpActive = false;
+    }
+    controls.update();
+
+  } else if (state.mode === 'game') {
+    const sens = state.sensitivity;
+    let fwd = (activeKeys['KeyW'] || activeKeys['ArrowUp'] ? 1 : 0) - (activeKeys['KeyS'] || activeKeys['ArrowDown'] ? 1 : 0) - joyMove.y;
+    let side = (activeKeys['KeyD'] || activeKeys['ArrowRight'] ? 1 : 0) - (activeKeys['KeyA'] || activeKeys['ArrowLeft'] ? 1 : 0) + joyMove.x;
+    let up = (activeKeys['Space'] || activeKeys['KeyE'] ? 1 : 0) - (activeKeys['ShiftLeft'] || activeKeys['KeyQ'] ? 1 : 0) - joyAltYaw.y;
+    fwd = THREE.MathUtils.clamp(fwd, -1, 1); side = THREE.MathUtils.clamp(side, -1, 1); up = THREE.MathUtils.clamp(up, -1, 1);
+
+    droneFlight.yaw -= joyAltYaw.x * 2.1 * sens * dt;
+    const speedMax = 24 * sens, sinY = Math.sin(droneFlight.yaw), cosY = Math.cos(droneFlight.yaw);
+    const windAmp = state.weather === 'tornado' ? 11.5 : state.weather === 'dust' ? 6.2 : state.weather === 'rain' ? 3.2 : 0.8;
+    const gustX = Math.sin(elapsedTotal * 1.4) * windAmp + Math.sin(elapsedTotal * 5.2) * (windAmp * 0.25);
+    const gustZ = Math.cos(elapsedTotal * 1.1) * (windAmp * 0.85);
+
+    droneFlight.vel.x += (((-sinY * fwd + cosY * side) * speedMax + gustX * 0.55) - droneFlight.vel.x) * Math.min(dt * 3.8, 1);
+    droneFlight.vel.z += (((-cosY * fwd - sinY * side) * speedMax + gustZ * 0.55) - droneFlight.vel.z) * Math.min(dt * 3.8, 1);
+    droneFlight.vel.y += ((up * 12 * sens) - droneFlight.vel.y) * Math.min(dt * 4.2, 1);
+
+    droneFlight.pos.addScaledVector(droneFlight.vel, dt);
+    droneFlight.pos.x = THREE.MathUtils.clamp(droneFlight.pos.x, -68, 68);
+    droneFlight.pos.z = THREE.MathUtils.clamp(droneFlight.pos.z, -68, 68);
+    const groundY = terrainHeight(droneFlight.pos.x, droneFlight.pos.z);
+    droneFlight.pos.y = THREE.MathUtils.clamp(droneFlight.pos.y, groundY + 3.2, 42);
+
+    droneFlight.pitch += (-fwd * 0.28 - droneFlight.pitch) * Math.min(dt * 6, 1);
+    droneFlight.roll += (-side * 0.30 - droneFlight.roll) * Math.min(dt * 6, 1);
+    drone.root.position.copy(droneFlight.pos);
+    drone.root.rotation.set(droneFlight.pitch, droneFlight.yaw + Math.PI, droneFlight.roll, 'YXZ');
+
+    // Update ground drop-zone ring & live compass bearing arrow
+    dropZoneRing.position.set(droneFlight.pos.x, groundY + 0.16, droneFlight.pos.z);
+    const { nearest, dist } = findNearestSurvivor();
+    const dropReady = nearest && dist < 11.5;
+    dropZoneMat.color.setHex(dropReady ? 0x34d399 : 0xc084fc);
+    document.getElementById('drone-crosshair').classList.toggle('locked', !!dropReady);
+    document.getElementById('btn-pad-drop').classList.toggle('ready', !!dropReady);
+
+    if (nearest) {
+      const dx = nearest.position.x - droneFlight.pos.x, dz = nearest.position.z - droneFlight.pos.z;
+      const targetAngle = Math.atan2(dx, -dz);
+      const relDeg = ((targetAngle + droneFlight.yaw) * 180) / Math.PI;
+      document.getElementById('bearing-arrow').style.transform = `rotate(${Math.round(relDeg)}deg)`;
+      document.getElementById('bearing-text').textContent = `${Math.round(dist)}m`;
+    } else {
+      document.getElementById('bearing-text').textContent = '✓';
+    }
+
+    keyLight.position.set(droneFlight.pos.x + 12, droneFlight.pos.y + 18, droneFlight.pos.z + 10);
+    keyLight.target.position.copy(droneFlight.pos);
+
+    if (state.scanWave > 0) {
+      state.scanWave = Math.max(0, state.scanWave - dt * 0.9);
+      drone.scanRing.scale.setScalar(1 + (1 - state.scanWave) * 26);
+      drone.scanRingMat.opacity = state.scanWave * 0.7;
+    } else drone.scanRingMat.opacity = 0;
+
+    if (state.camMode === 'follow') {
+      desiredCamPos.set(droneFlight.pos.x + sinY * 11.5, droneFlight.pos.y + 6.4, droneFlight.pos.z + cosY * 11.5);
+      desiredLook.set(droneFlight.pos.x - sinY * 6, droneFlight.pos.y - 2.6, droneFlight.pos.z - cosY * 6);
+    } else {
+      desiredCamPos.set(droneFlight.pos.x, droneFlight.pos.y + 28, droneFlight.pos.z + 4.5);
+      desiredLook.set(droneFlight.pos.x, groundY, droneFlight.pos.z);
+    }
+    if (state.weather === 'tornado') { desiredCamPos.x += (Math.random() - 0.5) * 0.22; desiredCamPos.y += (Math.random() - 0.5) * 0.16; }
+    camera.position.lerp(desiredCamPos, Math.min(dt * 4.2, 1));
+    camera.lookAt(desiredLook);
+
+    survivors.forEach(s => { const w = Math.sin(elapsedTotal * 6 + s.position.x) * 0.35; s.userData.armL.rotation.z = 2.4 + w; s.userData.armR.rotation.z = -2.4 - w; });
+    animals.forEach(a => {
+      a.position.x += a.userData.vx * dt; a.position.z += a.userData.vz * dt;
+      if (Math.hypot(a.position.x, a.position.z) > 54) { a.userData.vx *= -1; a.userData.vz *= -1; }
+      a.position.y = terrainHeight(a.position.x, a.position.z); a.rotation.y = Math.atan2(a.userData.vx, a.userData.vz);
+    });
+    dropCrates.forEach(c => {
+      if (c.done) return;
+      c.vy -= 9.5 * dt; c.mesh.position.y += c.vy * dt;
+      const gy = terrainHeight(c.mesh.position.x, c.mesh.position.z) + 0.28;
+      if (c.mesh.position.y <= gy) { c.mesh.position.y = gy; c.done = true; }
+    });
+
+    if (rainLines.visible) {
+      const arr = rainGeo.attributes.position.array;
+      for (let i = 0; i < RAIN_COUNT; i++) {
+        let y = arr[i * 6 + 1] - 34 * dt; if (y < -2) y = 36;
+        const rx = wrapCoord(arr[i * 6] + windAmp * 0.6 * dt, droneFlight.pos.x, 40);
+        const rz = wrapCoord(arr[i * 6 + 2], droneFlight.pos.z, 40);
+        arr[i * 6] = rx; arr[i * 6 + 1] = y; arr[i * 6 + 2] = rz;
+        arr[i * 6 + 3] = rx - 0.18 * windAmp * 0.2; arr[i * 6 + 4] = y - 1.9; arr[i * 6 + 5] = rz;
+      }
+      rainGeo.attributes.position.needsUpdate = true;
+    }
+    if (dustPoints.visible) {
+      dustPoints.position.x = droneFlight.pos.x + Math.sin(elapsedTotal * 0.8) * 6;
+      dustPoints.position.z = droneFlight.pos.z;
+      dustPoints.rotation.y += dt * (state.weather === 'tornado' ? 0.55 : 0.16);
+    }
+    if (tornadoGrp.visible) {
+      tornadoGrp.position.set(Math.sin(elapsedTotal * 0.22) * 28, 0, Math.cos(elapsedTotal * 0.18) * 28);
+      funnelRings.forEach((r, idx) => { r.position.x = Math.sin(elapsedTotal * 2.5 + idx * 0.5) * (0.4 + idx * 0.15); r.rotation.z = elapsedTotal * (4.5 - idx * 0.15); });
+    }
+
+    const spd = droneFlight.vel.length();
+    state.battery = Math.max(0, state.battery - dt * (0.28 + spd * 0.015));
+    if (state.battery < 20 && !state.batteryWarned) {
+      state.batteryWarned = true; audio.beep(320, 0.25, 'sawtooth', 0.22);
+      showToast(state.lang === 'ar' ? '⚠️ البطارية منخفضة! أسرع في إنقاذ المفقودين' : '⚠️ Low battery! Hurry to complete rescue');
+    }
+    document.getElementById('hud-alt').textContent = `${Math.round(droneFlight.pos.y - groundY)}m`;
+    document.getElementById('hud-spd').textContent = `${spd.toFixed(1)}m/s`;
+    document.getElementById('hud-time').textContent = formatTime((now - state.stageStartTime) / 1000);
+    if (Math.floor(elapsedTotal * 4) % 4 === 0) updateHud();
+  }
+
+  audio.update(state.mode, droneFlight.vel.length(), state.weather, state.spinProps);
+  renderer.render(scene, camera);
+}
+requestAnimationFrame(animate);
+</script>
+</body>
+</html>
